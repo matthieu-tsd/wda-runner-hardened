@@ -8,7 +8,6 @@
 
 #import "FBXCElementSnapshotWrapper+Helpers.h"
 
-#import "FBFindElementCommands.h"
 #import "FBErrorBuilder.h"
 #import "FBRunLoopSpinner.h"
 #import "FBLogger.h"

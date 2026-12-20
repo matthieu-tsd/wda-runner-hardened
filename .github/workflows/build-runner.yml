@@ -16,7 +16,7 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
 
 jobs:
-  test:
+  unit:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -42,10 +42,32 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test -project WebDriverAgent.xcodeproj -scheme WebDriverAgentLib -only-testing:UnitTests \
-            -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath unit-tests.xcresult \
+            -destination "id=$DEVICE" -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES -resultBundlePath unit-tests.xcresult \
             CODE_SIGNING_ALLOWED=NO > unit-tests.log 2>&1 || {
               grep -E "(error|warning): |failed|\*\* " unit-tests.log | sort -u | head -150; exit 1; }
           grep -E "Executed [0-9]+ tests|\*\* " unit-tests.log | sort -u
+
+  routes:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create a simulator
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          runtime=$(xcrun simctl list runtimes --json | python3 -c '
+          import json, sys
+          runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].split(".")[-1].startswith("iOS-18")]
+          print(max(runtimes, key=lambda r: [int(p) for p in r["version"].split(".")])["identifier"])')
+          echo "$runtime"
+          device=$(xcrun simctl create ci com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
+          xcrun simctl bootstatus "$device" -b
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          mkdir -p Resources/WebDriverAgent.bundle
 
       - name: Build the runner and the test app for the simulator
         run: |
@@ -53,7 +75,7 @@ jobs:
           for scheme in WebDriverAgentRunner IntegrationApp; do
             action=$([ "$scheme" = IntegrationApp ] && echo build || echo build-for-testing)
             xcodebuild "$action" -project WebDriverAgent.xcodeproj -scheme "$scheme" \
-              -destination "id=$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > "$scheme.log" 2>&1 || {
+              -destination "id=$DEVICE" -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO > "$scheme.log" 2>&1 || {
                 grep -E "error: |\*\* " "$scheme.log" | sort -u | head -100; exit 1; }
           done
 
@@ -96,7 +118,7 @@ jobs:
           exit "$result"
 
   build:
-    needs: test
+    needs: [unit, routes]
     runs-on: macos-15
     timeout-minutes: 40
     steps:
