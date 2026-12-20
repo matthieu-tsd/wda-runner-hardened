@@ -333,7 +333,7 @@ def routes():
     check("the app alert is gone", wait_for(lambda: call("GET", base + "/alert")[0] == 404))
 
     # System alerts raised by the app: never granted
-    for button in ("Create Notification Alert", "Create Camera Roll Alert"):
+    for button in ("Create Notification Alert",):
         # A fresh start for each one: after a refusal, SpringBoard may keep a window over the app for a while,
         # and every request is refused meanwhile.
         subprocess.run(["xcrun", "simctl", "terminate", DEVICE, APP], check=False)
@@ -421,6 +421,23 @@ def routes():
     subprocess.run(["xcrun", "simctl", "terminate", DEVICE, APP], check=True)
     time.sleep(2)
     expect_all_refused("home screen", pid)
+
+    # Last, as it stays on screen: the photo prompt is drawn by another process inside a SpringBoard alert.
+    # It cannot be attributed to the app, so it is not even read: the person answers it.
+    pid = (expect_value("launch before the photo prompt", call("POST", base + "/wda/apps/launch", {"bundleId": APP})) or {}).get("pid")
+    tap(label="Alerts", type="Button")
+    tap(label="Create Camera Roll Alert", type="Button")
+
+    def is_unattributed():
+        result = call("GET", base + "/alert")
+        value = result[2].get("value")
+        return result[0] == 403 and isinstance(value, dict) and value.get("error") == "alert not allowed"
+
+    if check("photo prompt: the alert is not read", wait_for(is_unattributed)):
+        expect_error("photo prompt: alert not allowed", call("GET", base + "/alert"), 403, "alert not allowed")
+        expect_error("photo prompt: no press", call("POST", base + "/alert/press", {"button": "Allow Full Access", "alertId": "0" * 64}),
+                     403, "alert not allowed")
+        expect_all_refused("photo prompt", pid)
 
     # End
     expect_value("DELETE session", call("DELETE", base))
