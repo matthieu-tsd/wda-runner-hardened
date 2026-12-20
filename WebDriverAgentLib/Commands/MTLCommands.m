@@ -499,8 +499,8 @@ typedef id<FBResponsePayload> _Nonnull (^MTLWindowBlock)(XCUIApplication *applic
   XCUIElement *systemElement = systemAlert.alertElement;
   // Sheets and scroll views of SpringBoard are not alerts: they are its own interface.
   if (nil != systemElement && XCUIElementTypeAlert == systemElement.elementType) {
-    XCUIApplication *application = [self.foregroundGuard applicationUnderSystemAlert];
-    if (nil == application || ![MTLAccessPolicy alertText:systemAlert.text namesApplication:application.label]) {
+    XCUIApplication *application = [self.foregroundGuard applicationForSystemAlertText:systemAlert.text];
+    if (nil == application) {
       *refusal = MTLForbidden(@"alert not allowed", @"The system alert cannot be attributed to an allowed application");
       return nil;
     }

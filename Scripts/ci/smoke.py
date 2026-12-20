@@ -21,16 +21,17 @@ APP = "com.facebook.IntegrationApp"
 OTHER_APP = "com.apple.Preferences"
 
 failures = []
+started = time.time()
 
 
 def check(name, condition, detail=""):
-    print(("ok    " if condition else "FAIL  ") + name + ("" if condition else f"  {str(detail)[:400]}"), flush=True)
+    print(f"{time.time() - started:6.1f}  " + ("ok    " if condition else "FAIL  ") + name + ("" if condition else f"  {str(detail)[:400]}"), flush=True)
     if not condition:
         failures.append(name)
     return condition
 
 
-def call(method, path, body=None, token=TOKEN, raw=None, timeout=120):
+def call(method, path, body=None, token=TOKEN, raw=None, timeout=60):
     """Returns (HTTP status, headers, parsed JSON, raw text)."""
     connection = http.client.HTTPConnection(HOST, PORT, timeout=timeout)
     headers = {}
@@ -202,6 +203,7 @@ def main():
     # System alert raised by the app
     tap(label="Create Notification Alert", type="Button")
     wait_for(lambda: call("GET", base + "/alert")[0] == 200)
+    print("      state:", call("GET", base + "/wda/activeAppInfo")[2].get("value"), flush=True)
     alert = expect_value("system alert", call("GET", base + "/alert")) or {}
     print("      alert:", alert, flush=True)
     if check("system alert value", alert.get("source") == "system" and "IntegrationApp" in alert.get("text", "")

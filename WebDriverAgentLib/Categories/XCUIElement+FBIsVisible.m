@@ -11,6 +11,7 @@
 #import "FBElementUtils.h"
 #import "FBXCodeCompatibility.h"
 #import "FBXCElementSnapshotWrapper+Helpers.h"
+#import "FBLogger.h"
 #import "XCUIElement+FBUtilities.h"
 #import "XCUIElement+FBVisibleFrame.h"
 #import "XCTestPrivateSymbols.h"
@@ -70,8 +71,7 @@ NSNumber* _Nullable fetchSnapshotVisibility(id<FBXCElementSnapshot> snapshot)
     }
   }
 
-  NSLog(@"Cannot determine visiblity of %@ natively: %@. Defaulting to: %@",
-        self.fb_description, error.description, @(NO));
+  [FBLogger log:@"Cannot determine the visibility of an element natively. Defaulting to NO"];
   return NO;
 }
 

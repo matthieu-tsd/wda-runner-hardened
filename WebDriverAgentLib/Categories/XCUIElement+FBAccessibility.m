@@ -12,6 +12,7 @@
 #import "XCTestPrivateSymbols.h"
 #import "XCUIElement+FBUtilities.h"
 #import "FBXCElementSnapshotWrapper+Helpers.h"
+#import "FBLogger.h"
 
 @implementation XCUIElement (FBAccessibility)
 
@@ -42,8 +43,7 @@
     return [attributeValue boolValue];
   }
 
-  NSLog(@"Cannot determine accessibility of '%@' natively: %@. Defaulting to: %@",
-        self.fb_description, error.description, @(NO));
+  [FBLogger log:@"Cannot determine the accessibility of an element natively. Defaulting to NO"];
   return NO;
 }
 

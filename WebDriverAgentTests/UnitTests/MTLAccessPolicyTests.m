@@ -280,30 +280,34 @@ static const int MTLHelperPID = 300;
 
 #pragma mark - System alerts
 
-- (void)testSystemAlertNeedsASingleAllowedApplication
+- (void)testSystemAlertIsRefusedIfAnotherApplicationIsActive
 {
   MTLForegroundObservation *observation = [self observation];
-  XCTAssertEqualObjects([self.policy systemAlertBundleIDForObservation:observation], @"com.example.app");
+  XCTAssertTrue([self.policy allowsSystemAlertForObservation:observation]);
 
-  observation.activeBundleIDs = @{@(MTLSystemPID): @"com.apple.springboard", @(MTLAppPID): @"com.example.app"};
-  XCTAssertEqualObjects([self.policy systemAlertBundleIDForObservation:observation], @"com.example.app");
-
-  NSArray<NSDictionary<NSNumber *, NSString *> *> *refused = @[
+  NSArray<NSDictionary<NSNumber *, NSString *> *> *accepted = @[
     @{},
     @{@(MTLSystemPID): @"com.apple.springboard"},
+    @{@(MTLSystemPID): @"com.apple.springboard", @(MTLAppPID): @"com.example.app"},
+  ];
+  for (NSDictionary<NSNumber *, NSString *> *activeBundleIDs in accepted) {
+    observation.activeBundleIDs = activeBundleIDs;
+    XCTAssertTrue([self.policy allowsSystemAlertForObservation:observation], @"%@", activeBundleIDs);
+  }
+
+  NSArray<NSDictionary<NSNumber *, NSString *> *> *refused = @[
     @{@(MTLAppPID): @"unknown"},
     @{@(MTLAppPID): @"com.example.other"},
     @{@(MTLAppPID): @"com.example.app", @(MTLOtherPID): @"com.example.other"},
-    @{@(MTLAppPID): @"com.example.app", @(MTLOtherPID): @"com.example.app-two"},
   ];
   for (NSDictionary<NSNumber *, NSString *> *activeBundleIDs in refused) {
     observation.activeBundleIDs = activeBundleIDs;
-    XCTAssertNil([self.policy systemAlertBundleIDForObservation:observation], @"%@", activeBundleIDs);
+    XCTAssertFalse([self.policy allowsSystemAlertForObservation:observation], @"%@", activeBundleIDs);
   }
 
   observation = [self observation];
   observation.systemPID = 0;
-  XCTAssertNil([self.policy systemAlertBundleIDForObservation:observation]);
+  XCTAssertFalse([self.policy allowsSystemAlertForObservation:observation]);
 }
 
 - (void)testAlertTextNamesTheApplication

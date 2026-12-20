@@ -36,6 +36,9 @@ typedef NS_ENUM(NSInteger, MTLForegroundVerdict) {
  */
 @interface MTLAccessPolicy : NSObject
 
+/** The only applications that may be launched, read or touched */
+@property (nonatomic, copy, readonly) NSSet<NSString *> *allowedBundleIDs;
+
 /**
  Builds the policy from MTL_TOKEN and MTL_ALLOWED_BUNDLES.
 
@@ -72,10 +75,10 @@ typedef NS_ENUM(NSInteger, MTLForegroundVerdict) {
                             processIdentifier:(nullable int *)processIdentifier;
 
 /**
- The only application a system alert could be attributed to: the single active one, if it is allowed.
- nil if another application is active too.
+ Whether a system alert may be considered at all: NO as soon as an application which is not allowed,
+ or not identified, is active. The list may be empty: iOS can drop the application under the alert from it.
  */
-- (nullable NSString *)systemAlertBundleIDForObservation:(MTLForegroundObservation *)observation;
+- (BOOL)allowsSystemAlertForObservation:(MTLForegroundObservation *)observation;
 
 /**
  Whether a touch at a point owned by the given process goes to the application in front.

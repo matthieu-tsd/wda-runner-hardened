@@ -128,8 +128,8 @@ Body: `{"text": "hello"}`, 1 to 1000 characters. Types into the field that has t
 Reads one alert: a dialog of the allowed app in front, or a **system** alert raised over it (a permission prompt).
 `value`: `{"source": "app" | "system", "text": "…", "buttons": ["Don’t Allow", "Allow"], "bundleId": "…"}`.
 
-A system alert is returned only if exactly one allowed app is running in front, no other app is, and the alert text
-contains that app's display name. Otherwise: `alert not allowed`. Examples refused: low battery, "Trust This Computer",
+A system alert is returned only if its text contains the display name of exactly one allowed app running in the
+foreground, and no other app is active. Otherwise: `alert not allowed`. Examples refused: low battery, "Trust This Computer",
 store sign-in, update reminders. Handle those by hand.
 
 ### `POST …/alert/press`

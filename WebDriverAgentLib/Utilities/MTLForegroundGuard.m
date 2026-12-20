@@ -7,6 +7,7 @@
 
 #import <UIKit/UIKit.h>
 #import <notify.h>
+#import <unistd.h>
 
 #import "FBActiveAppDetectionPoint.h"
 #import "FBLogger.h"
@@ -115,18 +116,41 @@ static const NSTimeInterval MTLRetryDelay = 0.2;
                                     observation:(MTLForegroundObservation * _Nonnull)observation];
 }
 
-- (XCUIApplication *)applicationUnderSystemAlert
+- (XCUIApplication *)applicationForSystemAlertText:(NSString *)text
 {
   BOOL isLocked = YES;
   if (![self.class readLockState:&isLocked] || isLocked) {
     return nil;
   }
-  NSString *bundleID = [self.policy systemAlertBundleIDForObservation:[self.class observationOfActiveApplications]];
-  if (nil == bundleID) {
+  MTLForegroundObservation *observation = [self.class observationOfActiveApplications];
+  // The runner itself may be listed. It shows nothing.
+  NSMutableDictionary<NSNumber *, NSString *> *activeBundleIDs = observation.activeBundleIDs.mutableCopy;
+  [activeBundleIDs removeObjectForKey:@(getpid())];
+  observation.activeBundleIDs = activeBundleIDs;
+  if (![self.policy allowsSystemAlertForObservation:observation]) {
+    [FBLogger log:@"System alert refused: another application is active"];
     return nil;
   }
-  XCUIApplication *application = [self.class applicationWithBundleID:(NSString * _Nonnull)bundleID];
-  return XCUIApplicationStateRunningForeground == application.state ? application : nil;
+
+  BOOL isOneInForeground = NO;
+  NSMutableArray<XCUIApplication *> *matches = [NSMutableArray array];
+  for (NSString *bundleID in self.policy.allowedBundleIDs) {
+    XCUIApplication *application = [self.class applicationWithBundleID:bundleID];
+    if (XCUIApplicationStateRunningForeground != application.state) {
+      continue;
+    }
+    isOneInForeground = YES;
+    if ([MTLAccessPolicy alertText:text namesApplication:application.label]) {
+      [matches addObject:application];
+    }
+  }
+  if (1 == matches.count) {
+    return matches.firstObject;
+  }
+  [FBLogger log:isOneInForeground
+    ? @"System alert refused: it does not name the allowed application in the foreground"
+    : @"System alert refused: no allowed application is in the foreground"];
+  return nil;
 }
 
 + (XCUIApplication *)applicationWithBundleID:(NSString *)bundleID

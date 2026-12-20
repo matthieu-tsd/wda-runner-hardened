@@ -113,8 +113,10 @@ jobs:
           if grep -q "$token" runner.log; then echo "The token is in the log of the runner"; result=1; fi
           echo "Lines of the simulator log with the token, by process:"
           xcrun simctl spawn "$DEVICE" log show --last 20m --style compact --info --debug 2>/dev/null \
-            | grep -F "$token" | awk '{print $4}' | sort | uniq -c || true
-          [ "$result" = 0 ] || tail -80 runner.log
+            | grep -F "$token" | sed "s/$token/<token>/g" | cut -c1-200 | sort -u -k4 | head -20 || true
+          echo "Refused system alerts:"
+          grep -o "System alert refused.*" runner.log | sort | uniq -c || true
+          [ "$result" = 0 ] || grep -vE "already cancelled|^ +t = " runner.log | tail -60
           exit "$result"
 
   build:

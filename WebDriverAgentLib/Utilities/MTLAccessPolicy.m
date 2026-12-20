@@ -43,7 +43,6 @@ static BOOL MTLIsValidBundleID(NSString *value)
 
 @interface MTLAccessPolicy ()
 @property (nonatomic, copy, readonly) NSData *expectedHeader;
-@property (nonatomic, copy, readonly) NSSet<NSString *> *allowedBundleIDs;
 @end
 
 @implementation MTLAccessPolicy
@@ -150,17 +149,17 @@ static BOOL MTLIsValidBundleID(NSString *value)
   return MTLForegroundVerdictAllowed;
 }
 
-- (NSString *)systemAlertBundleIDForObservation:(MTLForegroundObservation *)observation
+- (BOOL)allowsSystemAlertForObservation:(MTLForegroundObservation *)observation
 {
   if (observation.systemPID <= 0) {
-    return nil;
+    return NO;
   }
-  NSDictionary<NSNumber *, NSString *> *applications = [self.class applicationsInObservation:observation];
-  if (1 != applications.count) {
-    return nil;
+  for (NSString *bundleID in [self.class applicationsInObservation:observation].allValues) {
+    if (![self allowsBundleID:bundleID]) {
+      return NO;
+    }
   }
-  NSString *bundleID = applications.allValues.firstObject;
-  return [self allowsBundleID:bundleID] ? bundleID : nil;
+  return YES;
 }
 
 + (BOOL)allowsTouchOwnedByPID:(int)ownerPID

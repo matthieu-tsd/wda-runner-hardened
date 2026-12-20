@@ -42,9 +42,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)allowsTouchAtPoint:(CGPoint)point forState:(MTLForegroundState *)state;
 
 /**
- The allowed application running in front under a system alert, or nil.
+ The allowed application a system alert belongs to: the only one which runs in the foreground and is named by the
+ text of the alert. nil if there is none, or if an application which is not allowed is active.
  */
-- (nullable XCUIApplication *)applicationUnderSystemAlert;
+- (nullable XCUIApplication *)applicationForSystemAlertText:(nullable NSString *)text;
 
 /**
  A handle on an application, without the wait for idle state.

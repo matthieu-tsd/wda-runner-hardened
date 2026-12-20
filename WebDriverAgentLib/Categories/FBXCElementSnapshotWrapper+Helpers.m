@@ -75,7 +75,7 @@ inline static BOOL isSnapshotTypeAmongstGivenTypes(id<FBXCElementSnapshot> snaps
                                                                         error:error];
   NSTimeInterval elapsed = ABS([start timeIntervalSinceNow]);
   if (elapsed > ATTRIBUTE_FETCH_WARN_TIME_LIMIT) {
-    NSLog(@"! Fetching of %@ value for %@ took %@s", attribute, self.fb_description, @(elapsed));
+    [FBLogger log:@"Fetching an attribute value took a long time"];
   }
   return [result objectForKey:attribute];
 }
