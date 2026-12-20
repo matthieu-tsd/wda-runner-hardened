@@ -17,7 +17,7 @@ This file is the reference for clients.
 
 If the token or the list is missing or invalid, the server does not start and the runner ends. `USE_IP` is ignored:
 the listener is bound to `127.0.0.1` in code. The token is removed from the process environment once read and is
-never logged. Once the server listens, the runner logs `MTL server ready`.
+never logged by the runner. Once the server listens, the runner logs `MTL server ready`.
 
 The runner also ends by itself after **30 minutes without an authenticated request**. `GET /status` counts as one.
 
@@ -156,5 +156,7 @@ label from `buttons`. A label that is absent or present twice gives 400, as does
 - The touch point itself is checked only in portrait.
 - XCTest writes its own messages to the device log, which can include the label of a pressed alert button. The runner
   logs only fixed texts.
+- The runner never logs the token, but the system can: on the simulator, the detailed log (`--info --debug`) holds the
+  launch environment, token included. Use a new token for each launch.
 - XCTest has no per-app sandbox. These checks are in the runner's code: they guard against mistakes and against
   anyone without the token, not against a modified runner.
