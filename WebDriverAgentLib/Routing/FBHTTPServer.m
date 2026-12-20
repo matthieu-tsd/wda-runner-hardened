@@ -14,6 +14,9 @@
 #import "FBResponsePayload.h"
 #import "FBTCPSocket.h"
 #import "FBSession.h"
+#import "MTLAccessPolicy.h"
+
+#include <time.h>
 
 static NSData *FBCRLFCRLFData(void)
 {
@@ -108,11 +111,11 @@ static BOOL FBParseContentLength(NSString *value, NSUInteger *outLength)
 
 @interface FBHTTPServer () <FBTCPSocketDelegate>
 
+@property (atomic, readwrite) uint64_t lastAuthorizedRequestTime;
 @property (nonatomic, nullable, strong) FBTCPSocket *socket;
 @property (nonatomic, strong) NSMutableArray<FBHTTPRoute *> *routes;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *defaultHeaders;
 @property (nonatomic, nullable) dispatch_queue_t routeQueue;
-@property (nonatomic, copy, nullable) NSString *interface;
 // nw_connection_t isn't NSCopying, so it can't be an NSDictionary key - use NSMapTable instead.
 @property (nonatomic, strong) NSMapTable<id, NSMutableData *> *connectionBuffers;
 // Per-client cache of the already-parsed request line + headers while its body is still
@@ -174,11 +177,6 @@ static const int64_t FBStaleConnectionSweepIntervalSec = 10;
 - (void)setDefaultHeader:(NSString *)field value:(NSString *)value
 {
   self.defaultHeaders[field] = value;
-}
-
-- (void)setInterface:(nullable NSString *)interface
-{
-  _interface = interface.copy;
 }
 
 #pragma mark - Route registration
@@ -262,8 +260,16 @@ static const int64_t FBStaleConnectionSweepIntervalSec = 10;
 
 - (BOOL)start:(NSError **)error
 {
+  if (nil == self.accessPolicy) {
+    if (error) {
+      *error = [NSError errorWithDomain:@"FBHTTPServer"
+                                   code:1
+                               userInfo:@{NSLocalizedDescriptionKey: @"An access policy is required"}];
+    }
+    return NO;
+  }
+  self.lastAuthorizedRequestTime = clock_gettime_nsec_np(CLOCK_MONOTONIC);
   FBTCPSocket *socket = [[FBTCPSocket alloc] initWithPort:self.port];
-  socket.interface = self.interface;
   socket.delegate = self;
   if (![socket startWithError:error]) {
     return NO;
@@ -494,7 +500,9 @@ static const int64_t FBStaleConnectionSweepIntervalSec = 10;
     NSString *normalizedName = name.lowercaseString;
     // RFC 7230 (3.3.3): repeated framing fields are unrecoverable. Last-wins would let an empty
     // "Transfer-Encoding:" mask an earlier "chunked", and the last Content-Length drive parsing.
-    if (([normalizedName isEqualToString:@"content-length"] || [normalizedName isEqualToString:@"transfer-encoding"])
+    // A repeated token is refused for the same reason: which one counts must not be a guess.
+    if (([normalizedName isEqualToString:@"content-length"] || [normalizedName isEqualToString:@"transfer-encoding"]
+         || [normalizedName isEqualToString:@"authorization"])
         && nil != requestHeaders[normalizedName]) {
       [self respondBadRequestToClient:client];
       return nil;
@@ -570,6 +578,13 @@ static const int64_t FBStaleConnectionSweepIntervalSec = 10;
   if (nil == requestHeaders) {
     return nil;
   }
+  // Here, and not in the routes: this is the only place every request goes through, whether it opens the
+  // connection, reuses it or was pipelined.
+  if (![self.accessPolicy isAuthorizedWithHeaderValue:requestHeaders[@"authorization"]]) {
+    [self respondUnauthorizedToClient:client];
+    return nil;
+  }
+  self.lastAuthorizedRequestTime = clock_gettime_nsec_np(CLOCK_MONOTONIC);
   NSUInteger contentLength = 0;
   if (![self resolveBodyLength:&contentLength fromHeaderFields:requestHeaders forClient:client]) {
     return nil;
@@ -643,6 +658,16 @@ static const int64_t FBStaleConnectionSweepIntervalSec = 10;
                                                                                                 traceback:nil]);
   [payload dispatchWithResponse:badRequest];
   [self failClient:client withResponse:badRequest];
+}
+
+- (void)respondUnauthorizedToClient:(nw_connection_t)client
+{
+  RouteResponse *unauthorized = [RouteResponse new];
+  id<FBResponsePayload> payload = FBResponseWithStatus([FBCommandStatus errorWithCode:@"unauthorized"
+                                                                           statusCode:kHTTPStatusCodeUnauthorized
+                                                                              message:@"A valid token is required"]);
+  [payload dispatchWithResponse:unauthorized];
+  [self failClient:client withResponse:unauthorized];
 }
 
 - (void)applyDefaultHeadersToResponse:(RouteResponse *)response
@@ -936,6 +961,10 @@ static const int64_t FBStaleConnectionSweepIntervalSec = 10;
     return @"OK";
   } else if (kHTTPStatusCodeBadRequest == statusCode) {
     return @"Bad Request";
+  } else if (kHTTPStatusCodeUnauthorized == statusCode) {
+    return @"Unauthorized";
+  } else if (kHTTPStatusCodeForbidden == statusCode) {
+    return @"Forbidden";
   } else if (kHTTPStatusCodeNotFound == statusCode) {
     return @"Not Found";
   } else if (kHTTPStatusCodeMethodNotAllowed == statusCode) {

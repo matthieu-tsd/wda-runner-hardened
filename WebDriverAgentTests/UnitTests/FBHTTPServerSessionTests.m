@@ -14,8 +14,28 @@
 
 #import "FBHTTPServer.h"
 #import "FBSession-Private.h"
+#import "MTLAccessPolicy.h"
 
 static atomic_int gSessionProbeHits;
+
+static NSString *const FBTestToken = @"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+static MTLAccessPolicy *FBTestPolicy(void)
+{
+  return (MTLAccessPolicy * _Nonnull)[MTLAccessPolicy policyWithEnvironment:@{
+    @"MTL_TOKEN": FBTestToken,
+    @"MTL_ALLOWED_BUNDLES": @"com.example.app",
+  }];
+}
+
+// Adds the token to every request of the payload: these tests are about framing, not authorization.
+static NSData *FBAuthorizedPayload(NSData *payload)
+{
+  NSString *text = [[NSString alloc] initWithData:payload encoding:NSUTF8StringEncoding];
+  NSString *header = [NSString stringWithFormat:@"HTTP/1.1\r\nAuthorization: Bearer %@\r\n", FBTestToken];
+  text = [text stringByReplacingOccurrencesOfString:@"HTTP/1.1\r\n" withString:header];
+  return (NSData * _Nonnull)[text dataUsingEncoding:NSUTF8StringEncoding];
+}
 
 @interface FBHTTPServerSessionTests : XCTestCase
 @property (nonatomic, strong) FBHTTPServer *server;
@@ -49,6 +69,7 @@ static atomic_int gSessionProbeHits;
     atomic_fetch_add(&gSessionProbeHits, 1);
     [response respondWithString:@"session-probe-ok"];
   }];
+  self.server.accessPolicy = FBTestPolicy();
   self.server.port = 0;
   NSError *error;
   XCTAssertTrue([self.server start:&error], @"%@", error);
@@ -63,8 +84,9 @@ static atomic_int gSessionProbeHits;
   [super tearDown];
 }
 
-- (NSString *)responseForRawPayload:(NSData *)payload timeout:(NSTimeInterval)timeout
+- (NSString *)responseForRawPayload:(NSData *)rawPayload timeout:(NSTimeInterval)timeout
 {
+  NSData *payload = FBAuthorizedPayload(rawPayload);
   int fd = socket(AF_INET, SOCK_STREAM, 0);
   if (fd < 0) {
     return nil;

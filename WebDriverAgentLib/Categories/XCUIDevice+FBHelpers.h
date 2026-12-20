@@ -74,28 +74,6 @@ typedef NS_ENUM(NSUInteger, FBUIInterfaceAppearance) {
 - (nullable NSString *)fb_wifiIPAddress;
 
 /**
- Opens the particular url scheme using the default application assigned to it.
- This API only works since XCode 14.3/iOS 16.4
- Older Xcode/iOS version try to use Siri fallback.
- 
- @param url The url scheme represented as a string, for example https://apple.com
- @param error If there is an error, upon return contains an NSError object that describes the problem.
- @return YES if the operation was successful
- */
-- (BOOL)fb_openUrl:(NSString *)url error:(NSError **)error;
-
-/**
- Opens the particular url scheme using the given application
- This API only works since XCode 14.3/iOS 16.4
-
- @param url The url scheme represented as a string, for example https://apple.com
- @param bundleId The bundle identifier of an application to use in order to open the given URL
- @param error If there is an error, upon return contains an NSError object that describes the problem.
- @return YES if the operation was successful
- */
-- (BOOL)fb_openUrl:(NSString *)url withApplication:(NSString *)bundleId error:(NSError **)error;
-
-/**
  Checks if the device has a specific hardware button available.
 
  @param buttonName The name of the button to check (e.g., "home", "volumeUp", "volumeDown", "action", "camera")
@@ -118,15 +96,6 @@ typedef NS_ENUM(NSUInteger, FBUIInterfaceAppearance) {
  */
 - (BOOL)fb_pressButton:(NSString *)buttonName forDuration:(nullable NSNumber *)duration error:(NSError **)error;
 
-
-/**
- Activates Siri service voice recognition with the given text to parse
-
- @param text The actual string to parse
- @param error If there is an error, upon return contains an NSError object that describes the problem.
- @return YES the command has been successfully executed by Siri voice recognition service
- */
-- (BOOL)fb_activateSiriVoiceRecognitionWithText:(NSString *)text error:(NSError **)error;
 
 /**
  Emulated triggering of the given low-level IOHID device event. The constants for possible events are defined

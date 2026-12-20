@@ -8,8 +8,6 @@
 
 #import "FBLogger.h"
 
-#import "FBConfiguration.h"
-
 @implementation FBLogger
 
 + (void)log:(NSString *)message
@@ -19,29 +17,15 @@
 
 + (void)logFmt:(NSString *)format, ...
 {
-  va_list args;
-  va_start(args, format);
-  NSLogv(format, args);
-  va_end(args);
+  NSLog(@"%@", format);
 }
 
 + (void)verboseLog:(NSString *)message
 {
-  if (!FBConfiguration.sharedInstance.verboseLoggingEnabled) {
-    return;
-  }
-  [self log:message];
 }
 
 + (void)verboseLogFmt:(NSString *)format, ...
 {
-  if (!FBConfiguration.sharedInstance.verboseLoggingEnabled) {
-    return;
-  }
-  va_list args;
-  va_start(args, format);
-  NSLogv(format, args);
-  va_end(args);
 }
 
 @end

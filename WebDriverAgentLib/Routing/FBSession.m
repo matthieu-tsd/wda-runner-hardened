@@ -12,14 +12,11 @@
 #import <objc/runtime.h>
 
 #import "FBXCAccessibilityElement.h"
-#import "FBAlertsMonitor.h"
 #import "FBConfiguration.h"
 #import "FBElementCache.h"
 #import "FBExceptions.h"
+#import "FBLogger.h"
 #import "FBMacros.h"
-#import "FBScreenRecordingContainer.h"
-#import "FBScreenRecordingPromise.h"
-#import "FBScreenRecordingRequest.h"
 #import "FBXCodeCompatibility.h"
 #import "FBXCTestDaemonsProxy.h"
 #import "XCUIApplication+FBQuiescence.h"
@@ -47,56 +44,10 @@ NSString *const FBSessionWasKilledNotification = @"FBSessionWasKilledNotificatio
 @property (nullable, atomic) XCUIApplication *testedApplication;
 @property (nonatomic) BOOL isTestedApplicationExpectedToRun;
 @property (nonatomic) BOOL shouldAppsWaitForQuiescence;
-@property (nonatomic, nullable) FBAlertsMonitor *alertsMonitor;
 @property (nonatomic, readwrite) NSMutableDictionary<NSNumber *, NSMutableDictionary<NSString *, NSNumber *> *> *elementsVisibilityCache;
 
 - (BOOL)fb_isApplicationSameAsSystemApp:(XCUIApplication *)application timeout:(NSTimeInterval)timeout;
 - (void)fb_terminateTestedApplicationWithTimeout:(NSTimeInterval)timeout generation:(NSUInteger)generation;
-@end
-
-@interface FBSession (FBAlertsMonitorDelegate)
-
-- (void)didDetectAlert:(FBAlert *)alert;
-
-@end
-
-@implementation FBSession (FBAlertsMonitorDelegate)
-
-- (void)didDetectAlert:(FBAlert *)alert
-{
-  NSString *autoClickAlertSelector = FBConfiguration.sharedInstance.autoClickAlertSelector;
-  if ([autoClickAlertSelector length] > 0) {
-    @try {
-      [alert clickElementMatchingClassChain:autoClickAlertSelector];
-    } @catch (NSException *e) {
-      [FBLogger logFmt:@"Could not click at the alert element '%@'. Original error: %@",
-        autoClickAlertSelector, e.reason];
-    }
-    // This setting has priority over other settings if enabled
-    return;
-  }
-
-  if (nil == self.defaultAlertAction || 0 == self.defaultAlertAction.length) {
-    return;
-  }
-
-  if ([self.defaultAlertAction isEqualToString:@"accept"]) {
-    @try {
-      [alert accept];
-    } @catch (NSException *e) {
-      [FBLogger logFmt:@"Cannot accept the alert. Original error: %@", e.reason];
-    }
-  } else if ([self.defaultAlertAction isEqualToString:@"dismiss"]) {
-    @try {
-      [alert dismiss];
-    } @catch (NSException *e) {
-      [FBLogger logFmt:@"Cannot dismiss the alert. Original error: %@", e.reason];
-    }
-  } else {
-    [FBLogger logFmt:@"'%@' default alert action is unsupported", self.defaultAlertAction];
-  }
-}
-
 @end
 
 @implementation FBSession
@@ -210,19 +161,6 @@ static NSUInteger _committedTerminationCount = 0;
   [condition unlock];
 }
 
-// Read in the same critical section that validates the generation: a replacement would have bumped
-// the generation before storing anything, so a promise captured here can never be its.
-+ (FBScreenRecordingPromise *)activeScreenRecordingForGeneration:(NSUInteger)generation
-{
-  NSCondition *condition = self.teardownCondition;
-  [condition lock];
-  FBScreenRecordingPromise *promise = generation == _sessionGeneration
-    ? FBScreenRecordingContainer.sharedInstance.screenRecordingPromise
-    : nil;
-  [condition unlock];
-  return promise;
-}
-
 + (instancetype)sessionWithIdentifier:(NSString *)identifier
 {
   if (!identifier) {
@@ -237,8 +175,6 @@ static NSUInteger _committedTerminationCount = 0;
 {
   FBSession *session = [FBSession new];
   session.useNativeCachingStrategy = YES;
-  session.alertsMonitor = nil;
-  session.defaultAlertAction = nil;
   session.elementsVisibilityCache = [NSMutableDictionary dictionary];
   session.identifier = [[NSUUID UUID] UUIDString];
   session.defaultActiveApplication = FBDefaultApplicationAuto;
@@ -251,38 +187,6 @@ static NSUInteger _committedTerminationCount = 0;
   session.elementCache = [FBElementCache new];
   [FBSession markSessionActive:session];
   return session;
-}
-
-+ (instancetype)initWithApplication:(nullable XCUIApplication *)application
-                 defaultAlertAction:(NSString *)defaultAlertAction
-{
-  FBSession *session = [self.class initWithApplication:application];
-  session.defaultAlertAction = [defaultAlertAction lowercaseString];
-  [session enableAlertsMonitor];
-  return session;
-}
-
-- (BOOL)enableAlertsMonitor
-{
-  if (nil != self.alertsMonitor) {
-    return NO;
-  }
-
-  self.alertsMonitor = [[FBAlertsMonitor alloc] init];
-  self.alertsMonitor.delegate = (id<FBAlertsMonitorDelegate>)self;
-  [self.alertsMonitor enable];
-  return YES;
-}
-
-- (BOOL)disableAlertsMonitor
-{
-  if (nil == self.alertsMonitor) {
-    return NO;
-  }
-
-  [self.alertsMonitor disable];
-  self.alertsMonitor = nil;
-  return YES;
 }
 
 - (void)kill
@@ -314,21 +218,6 @@ static NSUInteger _committedTerminationCount = 0;
   @try {
     // Posted before teardown so pending HTTP requests for this session can stop waiting sooner.
     [NSNotificationCenter.defaultCenter postNotificationName:FBSessionWasKilledNotification object:self];
-
-    [self disableAlertsMonitor];
-
-    // The container is process-wide, so only act on a promise captured while this teardown still
-    // owned the generation - nil here means it is stale and must leave the recording alone.
-    FBScreenRecordingPromise *activeScreenRecording = [self.class activeScreenRecordingForGeneration:generation];
-    if (nil != activeScreenRecording) {
-      NSError *error;
-      if (![FBXCTestDaemonsProxy stopScreenRecordingWithUUID:activeScreenRecording.identifier error:&error]) {
-        [FBLogger logFmt:@"%@", error];
-      }
-      // Identity, not generation: the stop above may outlast a replacement storing its own promise.
-      // Compare-and-reset, so that replacement's store cannot land between the check and the reset.
-      [FBScreenRecordingContainer.sharedInstance resetIfPromiseIs:activeScreenRecording];
-    }
 
     if (nil != self.testedApplication
         && FBConfiguration.sharedInstance.shouldTerminateApp

@@ -18,45 +18,46 @@
 - (void)handleException:(NSException *)exception forResponse:(RouteResponse *)response
 {
   FBCommandStatus *commandStatus;
-  NSString *traceback = [NSString stringWithFormat:@"%@", exception.callStackSymbols];
+  // Neither the reason nor the stack trace is returned: reasons quote element descriptions, alert
+  // labels and bundle identifiers. Each error keeps its code and its default message.
   if ([exception.name isEqualToString:FBSessionDoesNotExistException]) {
-    commandStatus = [FBCommandStatus noSuchDriverErrorWithMessage:exception.reason
-                                                        traceback:traceback];
+    commandStatus = [FBCommandStatus noSuchDriverErrorWithMessage:nil
+                                                        traceback:nil];
   } else if ([exception.name isEqualToString:FBInvalidArgumentException]
              || [exception.name isEqualToString:FBElementAttributeUnknownException]
              || [exception.name isEqualToString:FBApplicationMissingException]) {
-    commandStatus = [FBCommandStatus invalidArgumentErrorWithMessage:exception.reason
-                                                           traceback:traceback];
+    commandStatus = [FBCommandStatus invalidArgumentErrorWithMessage:nil
+                                                           traceback:nil];
   } else if ([exception.name isEqualToString:FBApplicationCrashedException]
              || [exception.name isEqualToString:FBApplicationDeadlockDetectedException]
              || [exception.name isEqualToString:FBAlertActionFailedException]) {
-    commandStatus = [FBCommandStatus invalidElementStateErrorWithMessage:exception.reason
-                                                               traceback:traceback];
+    commandStatus = [FBCommandStatus invalidElementStateErrorWithMessage:nil
+                                                               traceback:nil];
   } else if ([exception.name isEqualToString:FBAlertSetTextFailedException]) {
-    commandStatus = [FBCommandStatus unsupportedOperationErrorWithMessage:exception.reason
-                                                                traceback:traceback];
+    commandStatus = [FBCommandStatus unsupportedOperationErrorWithMessage:nil
+                                                                traceback:nil];
   } else if ([exception.name isEqualToString:FBInvalidXPathException]
              || [exception.name isEqualToString:FBClassChainQueryParseException]) {
-    commandStatus = [FBCommandStatus invalidSelectorErrorWithMessage:exception.reason
-                                                           traceback:traceback];
+    commandStatus = [FBCommandStatus invalidSelectorErrorWithMessage:nil
+                                                           traceback:nil];
   } else if ([exception.name isEqualToString:FBElementNotVisibleException]) {
-    commandStatus = [FBCommandStatus elementNotVisibleErrorWithMessage:exception.reason
-                                                             traceback:traceback];
+    commandStatus = [FBCommandStatus elementNotVisibleErrorWithMessage:nil
+                                                             traceback:nil];
   } else if ([exception.name isEqualToString:FBStaleElementException]) {
-    commandStatus = [FBCommandStatus staleElementReferenceErrorWithMessage:exception.reason
-                                                                 traceback:traceback];
+    commandStatus = [FBCommandStatus staleElementReferenceErrorWithMessage:nil
+                                                                 traceback:nil];
   } else if ([exception.name isEqualToString:FBTimeoutException]) {
-    commandStatus = [FBCommandStatus timeoutErrorWithMessage:exception.reason
-                                                   traceback:traceback];
+    commandStatus = [FBCommandStatus timeoutErrorWithMessage:nil
+                                                   traceback:nil];
   } else if ([exception.name isEqualToString:FBSessionCreationException]) {
-    commandStatus = [FBCommandStatus sessionNotCreatedError:exception.reason
-                                                  traceback:traceback];
+    commandStatus = [FBCommandStatus sessionNotCreatedError:nil
+                                                  traceback:nil];
   } else if ([exception.name isEqualToString:FBAlertNotPresentException]) {
-    commandStatus = [FBCommandStatus noAlertOpenErrorWithMessage:exception.reason
-                                                       traceback:traceback];
+    commandStatus = [FBCommandStatus noAlertOpenErrorWithMessage:nil
+                                                       traceback:nil];
   } else {
-    commandStatus = [FBCommandStatus unknownErrorWithMessage:exception.reason
-                                                   traceback:traceback];
+    commandStatus = [FBCommandStatus unknownErrorWithMessage:nil
+                                                   traceback:nil];
   }
   id<FBResponsePayload> payload = FBResponseWithStatus(commandStatus);
   [payload dispatchWithResponse:response];

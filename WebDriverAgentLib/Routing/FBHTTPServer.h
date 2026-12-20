@@ -18,6 +18,8 @@
 #import "RouteRequest.h"
 #import "RouteResponse.h"
 
+@class MTLAccessPolicy;
+
 NS_ASSUME_NONNULL_BEGIN
 
 @interface FBHTTPServer : NSObject
@@ -27,6 +29,12 @@ NS_ASSUME_NONNULL_BEGIN
 
 /*! Whether the server is currently listening for connections */
 @property (nonatomic, readonly) BOOL isRunning;
+
+/*! Checks every request, before its body is read and before routing. Required by -start: */
+@property (nonatomic, strong, nullable) MTLAccessPolicy *accessPolicy;
+
+/*! When the last authorized request was received, in nanoseconds of CLOCK_MONOTONIC. Set by -start: too */
+@property (atomic, readonly) uint64_t lastAuthorizedRequestTime;
 
 /**
  Sets the dispatch queue on which route blocks are invoked. Pass NULL to invoke them
@@ -38,12 +46,6 @@ NS_ASSUME_NONNULL_BEGIN
  Sets a header which is added to every response, unless overridden by the route itself.
  */
 - (void)setDefaultHeader:(NSString *)field value:(NSString *)value;
-
-/**
- Sets the local IP address to bind the listener to. Must be called before -start:. Pass nil (the
- default) to listen on all interfaces.
- */
-- (void)setInterface:(nullable NSString *)interface;
 
 /**
  Registers a route handler for the given HTTP method and path pattern (":param" segments are
@@ -83,7 +85,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)abandonPendingRequestsForSessionID:(NSString *)sessionID withResponse:(RouteResponse *)response;
 
 /**
- Starts listening on `port`.
+ Starts listening on `port`, on the loopback address. Fails without an access policy.
  */
 - (BOOL)start:(NSError **)error;
 

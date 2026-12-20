@@ -49,6 +49,9 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 
+/**
+ A TCP listener on 127.0.0.1. There is no way to listen on another address.
+ */
 @interface FBTCPSocket : NSObject
 
 #if __has_feature(objc_arc_weak)
@@ -63,12 +66,6 @@ NS_ASSUME_NONNULL_BEGIN
  -startWithError: has returned successfully.
  */
 @property (nonatomic, readonly) uint16_t port;
-
-/**
- The local IP address to bind the listener to, or nil to listen on all interfaces. Must be set
- before -startWithError: is called.
- */
-@property (nonatomic, copy, nullable) NSString *interface;
 
 /**
  Creates TCP socket isntance which is going to be started on the specified port

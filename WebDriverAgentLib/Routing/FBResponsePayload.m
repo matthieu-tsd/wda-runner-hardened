@@ -74,27 +74,24 @@ id<FBResponsePayload> FBResponseWithCachedElements(NSArray<XCUIElement *> *eleme
 
 id<FBResponsePayload> FBResponseWithUnknownError(NSError *error)
 {
-  return FBResponseWithStatus([FBCommandStatus unknownErrorWithMessage:error.description traceback:nil]);
+  return FBResponseWithStatus([FBCommandStatus unknownErrorWithMessage:nil traceback:nil]);
 }
 
 id<FBResponsePayload> FBResponseWithUnknownErrorFormat(NSString *format, ...)
 {
-  va_list argList;
-  va_start(argList, format);
-  NSString *errorMessage = [[NSString alloc] initWithFormat:format arguments:argList];
-  id<FBResponsePayload> payload = FBResponseWithStatus([FBCommandStatus unknownErrorWithMessage:errorMessage
-                                                                                      traceback:nil]);
-  va_end(argList);
-  return payload;
+  // The formatted message could quote screen content.
+  return FBResponseWithStatus([FBCommandStatus unknownErrorWithMessage:nil traceback:nil]);
 }
 
 id<FBResponsePayload> FBResponseWithStatus(FBCommandStatus *status)
 {
   NSMutableDictionary* response = [NSMutableDictionary dictionary];
-  response[@"sessionId"] = [FBSession activeSession].identifier ?: NSNull.null;
   if (nil == status.error) {
+    response[@"sessionId"] = [FBSession activeSession].identifier ?: NSNull.null;
     response[@"value"] = status.value ?: NSNull.null;
   } else {
+    // An error may answer a request without a valid token: it must not hold the active session id.
+    response[@"sessionId"] = NSNull.null;
     response[@"value"] = @{
       @"error": (id)status.error,
       @"message": status.message ?: @"",

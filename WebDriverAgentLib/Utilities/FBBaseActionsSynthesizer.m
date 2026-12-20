@@ -62,7 +62,6 @@
     [FBLogger logFmt:@"Will use the frame of '%@' for hit point calculation instead", element.debugDescription];
   }
   if (CGRectIsEmpty(element.frame)) {
-    [FBLogger log:self.application.fb_descriptionRepresentation];
     NSString *description = [NSString stringWithFormat:@"The element '%@' is not visible on the screen and thus is not interactable",
                              element.description];
     if (error) {

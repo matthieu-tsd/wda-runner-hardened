@@ -116,32 +116,6 @@
   XCTAssertNil(error);
 }
 
-- (void)testUrlSchemeActivation
-{
-  if (SYSTEM_VERSION_LESS_THAN(@"16.4")) {
-    XCTSkip(@"Requires iOS 16.4+");
-  }
-
-  NSError *error;
-  XCTAssertTrue([XCUIDevice.sharedDevice fb_openUrl:@"https://apple.com" error:&error]);
-  FBAssertWaitTillBecomesTrue([XCUIApplication.fb_activeApplication.bundleID isEqualToString:@"com.apple.mobilesafari"]);
-  XCTAssertNil(error);
-}
-
-- (void)testUrlSchemeActivationWithApp
-{
-  if (SYSTEM_VERSION_LESS_THAN(@"16.4")) {
-    XCTSkip(@"Requires iOS 16.4+");
-  }
-
-  NSError *error;
-  XCTAssertTrue([XCUIDevice.sharedDevice fb_openUrl:@"https://apple.com"
-                                    withApplication:@"com.apple.mobilesafari"
-                                              error:&error]);
-  FBAssertWaitTillBecomesTrue([XCUIApplication.fb_activeApplication.bundleID isEqualToString:@"com.apple.mobilesafari"]);
-  XCTAssertNil(error);
-}
-
 #if !TARGET_OS_TV
 - (void)testSimulatedLocationSetup
 {

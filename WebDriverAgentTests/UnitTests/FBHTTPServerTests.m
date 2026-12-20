@@ -15,13 +15,28 @@
 
 #import "FBHTTPServer.h"
 #import "FBTCPSocket.h"
-#import "FBWebServer.h"
-
-@interface FBWebServer (FBWDATestable)
-- (void)registerServerKeyRouteHandlers;
-@end
+#import "MTLAccessPolicy.h"
 
 static atomic_int gFramingProbeHits;
+
+static NSString *const FBTestToken = @"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+static MTLAccessPolicy *FBTestPolicy(void)
+{
+  return (MTLAccessPolicy * _Nonnull)[MTLAccessPolicy policyWithEnvironment:@{
+    @"MTL_TOKEN": FBTestToken,
+    @"MTL_ALLOWED_BUNDLES": @"com.example.app",
+  }];
+}
+
+// Adds the token to every request of the payload: these tests are about framing, not authorization.
+static NSData *FBAuthorizedPayload(NSData *payload)
+{
+  NSString *text = [[NSString alloc] initWithData:payload encoding:NSUTF8StringEncoding];
+  NSString *header = [NSString stringWithFormat:@"HTTP/1.1\r\nAuthorization: Bearer %@\r\n", FBTestToken];
+  text = [text stringByReplacingOccurrencesOfString:@"HTTP/1.1\r\n" withString:header];
+  return (NSData * _Nonnull)[text dataUsingEncoding:NSUTF8StringEncoding];
+}
 
 // The response in `data` once all of it has arrived - its header block and Content-Length body -
 // or nil while more is due.
@@ -75,6 +90,7 @@ static NSString *FBCompleteResponse(NSData *data)
     [NSThread sleepForTimeInterval:0.5];
     [response respondWithString:@"slow-ok"];
   }];
+  self.server.accessPolicy = FBTestPolicy();
   self.server.port = 0;
   NSError *error;
   XCTAssertTrue([self.server start:&error], @"%@", error);
@@ -155,7 +171,7 @@ static NSString *FBCompleteResponse(NSData *data)
   if (fd < 0) {
     return nil;
   }
-  NSData *payload = (NSData * _Nonnull)[request dataUsingEncoding:NSUTF8StringEncoding];
+  NSData *payload = FBAuthorizedPayload((NSData * _Nonnull)[request dataUsingEncoding:NSUTF8StringEncoding]);
   send(fd, payload.bytes, payload.length, 0);
   NSMutableData *received = [NSMutableData data];
   NSString *response = nil;
@@ -176,8 +192,9 @@ static NSString *FBCompleteResponse(NSData *data)
 
 // Sends `payload` as-is and reads until the server closes the connection or `timeout` elapses.
 // Returns everything received (nil on connect failure); *didClose reports whether EOF was seen.
-- (NSString *)responseForRawPayload:(NSData *)payload timeout:(NSTimeInterval)timeout didClose:(BOOL *)didClose
+- (NSString *)responseForRawPayload:(NSData *)rawPayload timeout:(NSTimeInterval)timeout didClose:(BOOL *)didClose
 {
+  NSData *payload = FBAuthorizedPayload(rawPayload);
   *didClose = NO;
   int fd = [self connectedSocketWithTimeout:timeout];
   if (fd < 0) {
@@ -235,18 +252,18 @@ static NSString *FBCompleteResponse(NSData *data)
   XCTAssertTrue([response containsString:@"pong"], @"%@", response);
 }
 
-- (void)testHealthRespondsWhileRouteQueueIsBlocked
+- (void)testStandaloneRouteRespondsWhileRouteQueueIsBlocked
 {
-  FBWebServer *webServer = [FBWebServer new];
-  [webServer setValue:self.server forKey:@"server"];
-  [webServer registerServerKeyRouteHandlers];
+  [self.server handleMethod:@"GET" withPath:@"/framing/standalone" standalone:YES block:^(RouteRequest *request, RouteResponse *response) {
+    [response respondWithString:@"standalone-ok"];
+  }];
   dispatch_queue_t routeQueue = dispatch_queue_create("com.facebook.wda.test.health", DISPATCH_QUEUE_SERIAL);
   [self.server setRouteQueue:routeQueue];
   dispatch_suspend(routeQueue);
   @try {
-    NSString *response = [self responseClosingFirstForRequest:@"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n"];
+    NSString *response = [self responseClosingFirstForRequest:@"GET /framing/standalone HTTP/1.1\r\nHost: localhost\r\n\r\n"];
     XCTAssertTrue([response hasPrefix:@"HTTP/1.1 200"], @"%@", response);
-    XCTAssertTrue([response hasSuffix:@"<!DOCTYPE html><html><title>Health Check</title><body><p>I-AM-ALIVE</p></body></html>"], @"%@", response);
+    XCTAssertTrue([response hasSuffix:@"standalone-ok"], @"%@", response);
   } @finally {
     dispatch_resume(routeQueue);
     dispatch_sync(routeQueue, ^{});
@@ -269,6 +286,7 @@ static NSString *FBCompleteResponse(NSData *data)
 - (void)testEofWaitsForPreviouslyReceivedBytesToBeParsed
 {
   FBHTTPServer *server = [FBHTTPServer new];
+  server.accessPolicy = FBTestPolicy();
   __block NSUInteger calls = 0;
   [server get:@"/probe" withBlock:^(RouteRequest *request, RouteResponse *response) {
     calls++;
@@ -280,7 +298,7 @@ static NSString *FBCompleteResponse(NSData *data)
   [delegate didClientConnect:client];
   dispatch_suspend(queue);
   @try {
-    NSData *data = [@"GET /probe HTTP/1.1\r\n\r\n" dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *data = FBAuthorizedPayload((NSData * _Nonnull)[@"GET /probe HTTP/1.1\r\n\r\n" dataUsingEncoding:NSUTF8StringEncoding]);
     [delegate client:client didReceiveData:data];
     [delegate didClientDisconnect:client];
   } @finally {
@@ -299,7 +317,7 @@ static NSString *FBCompleteResponse(NSData *data)
   NSInteger baseline = [self serverSocketCount];
   int fd = [self connectedSocketWithTimeout:5.0];
   XCTAssertGreaterThanOrEqual(fd, 0);
-  NSData *payload = (NSData * _Nonnull)[@"GET /framing/slow HTTP/1.1\r\n\r\n" dataUsingEncoding:NSUTF8StringEncoding];
+  NSData *payload = FBAuthorizedPayload((NSData * _Nonnull)[@"GET /framing/slow HTTP/1.1\r\n\r\n" dataUsingEncoding:NSUTF8StringEncoding]);
   XCTAssertEqual(send(fd, payload.bytes, payload.length, 0), (ssize_t)payload.length);
   XCTAssertEqual(dispatch_semaphore_wait(self.slowRouteStarted, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC))), 0L);
   XCTAssertEqual(shutdown(fd, SHUT_WR), 0);

@@ -21,20 +21,17 @@
 #import "XCSynthesizedEventRecord.h"
 #import "XCPointerEventPath.h"
 
-#define MAX_TEXT_ABBR_LEN 12
 #define MAX_CLEAR_RETRIES 3
 
 BOOL FBTypeText(NSString *text, NSUInteger typingSpeed, NSError **error)
 {
-  NSString *name = text.length <= MAX_TEXT_ABBR_LEN
-    ? [NSString stringWithFormat:@"Type '%@'", text]
-    : [NSString stringWithFormat:@"Type '%@…'", [text substringToIndex:MAX_TEXT_ABBR_LEN]];
-  XCSynthesizedEventRecord *eventRecord = [[XCSynthesizedEventRecord alloc] initWithName:name];
+  // The event name ends up in system logs: never put the text in it.
+  XCSynthesizedEventRecord *eventRecord = [[XCSynthesizedEventRecord alloc] initWithName:@"Type text"];
   XCPointerEventPath *ep = [[XCPointerEventPath alloc] initForTextInput];
   [ep typeText:text
       atOffset:0.0
    typingSpeed:typingSpeed
-  shouldRedact:NO];
+  shouldRedact:YES];
   [eventRecord addPointerEventPath:ep];
   return [FBXCTestDaemonsProxy synthesizeEventWithRecord:eventRecord error:error];
 }

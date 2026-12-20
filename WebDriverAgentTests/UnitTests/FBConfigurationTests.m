@@ -20,14 +20,13 @@
 {
   [super setUp];
   unsetenv("USE_PORT");
-  unsetenv("USE_IP");
   unsetenv("VERBOSE_LOGGING");
   unsetenv("MAX_HTTP_REQUEST_BODY_SIZE");
 }
 
 - (void)testBindingPortDefault
 {
-  XCTAssertTrue(NSEqualRanges(FBConfiguration.sharedInstance.bindingPortRange, NSMakeRange(8100, 100)));
+  XCTAssertTrue(NSEqualRanges(FBConfiguration.sharedInstance.bindingPortRange, NSMakeRange(8100, 1)));
 }
 
 - (void)testBindingPortEnvironmentOverwrite
@@ -47,20 +46,9 @@
   XCTAssertTrue(FBConfiguration.sharedInstance.verboseLoggingEnabled);
 }
 
-- (void)testBindingIPDefault
-{
-  XCTAssertNil(FBConfiguration.sharedInstance.bindingIPAddress);
-}
-
-- (void)testBindingIPEnvironmentOverwrite
-{
-  setenv("USE_IP", "192.168.1.100", 1);
-  XCTAssertEqualObjects(FBConfiguration.sharedInstance.bindingIPAddress, @"192.168.1.100");
-}
-
 - (void)testHttpRequestBodySizeLimitDefault
 {
-  XCTAssertEqual(FBConfiguration.sharedInstance.httpRequestBodySizeLimit, 1024ull * 1024ull * 1024ull);
+  XCTAssertEqual(FBConfiguration.sharedInstance.httpRequestBodySizeLimit, 1024ull * 1024ull);
 }
 
 - (void)testHttpRequestBodySizeLimitEnvironmentOverwrite

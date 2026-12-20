@@ -39,9 +39,6 @@ extern NSString* const FBSessionWasKilledNotification;
 /*! The identifier of the active application */
 @property (nonatomic) NSString *defaultActiveApplication;
 
-/*! The action to apply to unexpected alerts. Either "accept"/"dismiss" or nil/empty string (by default) to do nothing */
-@property (nonatomic, nullable) NSString *defaultAlertAction;
-
 /*! Whether to use the native caching strategy for elements or the custom one: https://discuss.appium.io/t/elements-state-coming-from-xpath-vs-ios-predicate-string/34016 */
 @property (nonatomic) BOOL useNativeCachingStrategy;
 
@@ -76,16 +73,6 @@ extern NSString* const FBSessionWasKilledNotification;
  @return new session
  */
 + (instancetype)initWithApplication:(nullable XCUIApplication *)application;
-
-/**
- Creates and saves new session for application with default alert handling behaviour
-
- @param application The application that we want to create session for
- @param defaultAlertAction The default reaction to on-screen alert. Either 'accept' or 'dismiss'
- @return new session
- */
-+ (instancetype)initWithApplication:(nullable XCUIApplication *)application
-                 defaultAlertAction:(NSString *)defaultAlertAction;
 
 /**
  Kills application associated with that session and removes session
@@ -157,22 +144,6 @@ extern NSString* const FBSessionWasKilledNotification;
          for more details on possible enum values
  */
 - (NSUInteger)applicationStateWithBundleId:(NSString *)bundleIdentifier;
-
-/**
- Allows to enable automated session alerts monitoring.
- Repeated calls are ignored if alerts monitoring has been already enabled.
-
- @returns YES if the actual alerts monitoring state has been changed
- */
-- (BOOL)enableAlertsMonitor;
-
-/**
- Allows to disable automated alerts monitoring
- Repeated calls are ignored if alerts monitoring has been already disabled.
-
- @returns YES if the actual alerts monitoring state has been changed
- */
-- (BOOL)disableAlertsMonitor;
 
 @end
 

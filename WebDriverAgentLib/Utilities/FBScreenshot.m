@@ -124,7 +124,7 @@ NSString *formatTimeInterval(NSTimeInterval interval) {
   if (0 != dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, timeoutNs))) {
     NSString *timeoutMsg = [NSString stringWithFormat:@"Cannot take a screenshot within %@ timeout", formatTimeInterval(SCREENSHOT_TIMEOUT)];
     if (nil == error) {
-      [FBLogger log:timeoutMsg];
+      [FBLogger log:@"Cannot take a screenshot within the timeout"];
     } else if (nil == innerError) {
       [[[FBErrorBuilder builder]
         withDescription:timeoutMsg]

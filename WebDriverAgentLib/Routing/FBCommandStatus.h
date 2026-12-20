@@ -24,6 +24,13 @@ NS_ASSUME_NONNULL_BEGIN
 
 + (instancetype)okWithValue:(nullable id)value;
 
+/**
+ An error which is not in the WebDriver specification. The message must be a fixed text.
+ */
++ (instancetype)errorWithCode:(NSString *)error
+                   statusCode:(HTTPStatusCode)statusCode
+                      message:(NSString *)message;
+
 + (instancetype)unknownErrorWithMessage:(nullable NSString *)message
                               traceback:(nullable NSString *)traceback;
 

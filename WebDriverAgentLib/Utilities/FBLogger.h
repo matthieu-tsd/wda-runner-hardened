@@ -11,18 +11,23 @@
 NS_ASSUME_NONNULL_BEGIN
 
 /**
- A Global Logger object that understands log levels
+ Logger that never writes runtime values: the device log can be read by other tools, and upstream
+ messages include element descriptions, typed text and bundle identifiers.
  */
 @interface FBLogger : NSObject
 
 /**
- Log to stdout.
+ Logs a fixed message. Only pass string literals.
  */
 + (void)log:(NSString *)message;
+
+/**
+ Logs the format string itself. The arguments are dropped.
+ */
 + (void)logFmt:(NSString *)format, ... NS_FORMAT_FUNCTION(1,2);
 
 /**
- Log to stdout, only if WDA is Verbose
+ Does nothing. Kept for the existing callers.
  */
 + (void)verboseLog:(NSString *)message;
 + (void)verboseLogFmt:(NSString *)format, ... NS_FORMAT_FUNCTION(1,2);

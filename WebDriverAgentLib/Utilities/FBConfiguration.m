@@ -25,8 +25,8 @@
 
 static NSUInteger const DefaultStartingPort = 8100;
 static NSUInteger const DefaultMjpegServerPort = 9100;
-static NSUInteger const DefaultPortRange = 100;
-static UInt64 const DefaultHttpRequestBodySizeLimit = 1024ull * 1024ull * 1024ull;
+static NSUInteger const DefaultPortRange = 1;
+static UInt64 const DefaultHttpRequestBodySizeLimit = 1024ull * 1024ull;
 
 static char const *const controllerPrefBundlePath = "/System/Library/PrivateFrameworks/TextInput.framework/TextInput";
 static NSString *const controllerClassName = @"TIPreferencesController";
@@ -132,17 +132,6 @@ static NSString *const axSettingsClassName = @"AXSettings";
       : NSMakeRange(DefaultStartingPort, DefaultPortRange);
   }
   return rangeFromArguments;
-}
-
-- (NSString *)bindingIPAddress
-{
-  // Existence of USE_IP in the environment allows specifying which interface to bind to
-  if (NSProcessInfo.processInfo.environment[@"USE_IP"] &&
-      [NSProcessInfo.processInfo.environment[@"USE_IP"] length] > 0) {
-    return NSProcessInfo.processInfo.environment[@"USE_IP"];
-  }
-
-  return nil;
 }
 
 - (NSInteger)mjpegServerPort

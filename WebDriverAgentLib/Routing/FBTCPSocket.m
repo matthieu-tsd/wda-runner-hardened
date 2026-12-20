@@ -36,17 +36,11 @@
   // portString is always valid UTF8; -UTF8String is just declared nullable in general.
   const char * _Nonnull portCString = (const char * _Nonnull)portString.UTF8String;
 
-  nw_listener_t listener;
-  if (nil != self.interface) {
-    const char * _Nonnull interfaceCString = (const char * _Nonnull)((NSString * _Nonnull)self.interface).UTF8String;
-    nw_endpoint_t localEndpoint = nw_endpoint_create_host(interfaceCString, portCString);
-    nw_parameters_set_local_endpoint(parameters, localEndpoint);
-    // The port is already encoded in localEndpoint above - do not also pass it to
-    // nw_listener_create_with_port, which would be ambiguous.
-    listener = nw_listener_create(parameters);
-  } else {
-    listener = nw_listener_create_with_port(portCString, parameters);
-  }
+  // Always the loopback address. The port is part of the endpoint: passing it again to
+  // nw_listener_create_with_port would be ambiguous.
+  nw_endpoint_t localEndpoint = nw_endpoint_create_host("127.0.0.1", portCString);
+  nw_parameters_set_local_endpoint(parameters, localEndpoint);
+  nw_listener_t listener = nw_listener_create(parameters);
   if (nil == listener) {
     if (error) {
       *error = [NSError errorWithDomain:@"FBTCPSocket"

@@ -176,7 +176,7 @@ static NSString *const FBRouteSessionPrefix = @"/session/:sessionID";
 - (void)mountRequest:(FBRouteRequest *)request intoResponse:(RouteResponse *)response
 {
   id<FBResponsePayload> payload = FBResponseWithStatus([FBCommandStatus unknownCommandErrorWithMessage:@"Unhandled route"
-                                                                                             traceback:[NSString stringWithFormat:@"%@", NSThread.callStackSymbols]]);
+                                                                                             traceback:nil]);
   [payload dispatchWithResponse:response];
 }
 

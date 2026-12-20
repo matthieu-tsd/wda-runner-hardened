@@ -8,7 +8,6 @@
 
 #import <XCTest/XCTest.h>
 
-#import <WebDriverAgentLib/FBDebugLogDelegateDecorator.h>
 #import <WebDriverAgentLib/FBConfiguration.h>
 #import <WebDriverAgentLib/FBFailureProofTestCase.h>
 #import <WebDriverAgentLib/FBWebServer.h>
@@ -21,20 +20,11 @@
 
 + (void)setUp
 {
-  [FBDebugLogDelegateDecorator decorateXCTestLogger];
   [FBConfiguration.sharedInstance disableRemoteQueryEvaluation];
   [FBConfiguration.sharedInstance configureDefaultKeyboardPreferences];
   [FBConfiguration.sharedInstance disableApplicationUIInterruptionsHandling];
-  if (NSProcessInfo.processInfo.environment[@"ENABLE_AUTOMATIC_SCREEN_RECORDINGS"]) {
-    [FBConfiguration.sharedInstance enableScreenRecordings];
-  } else {
-    [FBConfiguration.sharedInstance disableScreenRecordings];
-  }
-  if (NSProcessInfo.processInfo.environment[@"ENABLE_AUTOMATIC_SCREENSHOTS"]) {
-    [FBConfiguration.sharedInstance enableScreenshots];
-  } else {
-    [FBConfiguration.sharedInstance disableScreenshots];
-  }
+  [FBConfiguration.sharedInstance disableScreenRecordings];
+  [FBConfiguration.sharedInstance disableScreenshots];
   [super setUp];
 }
 

@@ -222,6 +222,16 @@ static NSString *const FB_NO_SUCH_DRIVER_MSG = @"A session is either terminated 
                                       traceback:traceback];
 }
 
++ (instancetype)errorWithCode:(NSString *)error
+                   statusCode:(HTTPStatusCode)statusCode
+                      message:(NSString *)message
+{
+  return [[FBCommandStatus alloc] initWithError:error
+                                     statusCode:statusCode
+                                        message:message
+                                      traceback:nil];
+}
+
 + (instancetype)sessionNotCreatedError:(NSString *)message
                              traceback:(NSString *)traceback
 {

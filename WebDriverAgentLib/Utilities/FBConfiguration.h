@@ -123,19 +123,13 @@ typedef NS_ENUM(NSInteger, FBConfigurationKeyboardPreference) {
 @property (atomic, readonly) NSRange bindingPortRange;
 
 /**
- The IP address that the HTTP Server should bind to on launch.
- Returns nil if not specified, which causes the server to listen on all interfaces.
- */
-@property (atomic, readonly, nullable) NSString *bindingIPAddress;
-
-/**
  The port number where the background screenshots broadcaster is supposed to run
  */
 @property (atomic, readonly) NSInteger mjpegServerPort;
 
 /**
  The maximum allowed HTTP request body size in bytes.
- Defaults to 1GB and can be overridden with the MAX_HTTP_REQUEST_BODY_SIZE environment variable.
+ Defaults to 1 MiB and can be overridden with the MAX_HTTP_REQUEST_BODY_SIZE environment variable.
  */
 @property (atomic, readonly) UInt64 httpRequestBodySizeLimit;
 
