@@ -404,6 +404,11 @@ def routes():
         subprocess.run(["xcrun", "simctl", "terminate", DEVICE, APP], check=False)
         subprocess.run(["xcrun", "simctl", "launch", DEVICE, APP, argument], check=True, stdout=subprocess.DEVNULL)
         time.sleep(4)
+        if argument == "--share-fixture":
+            # The sheet may take a while to come up: until then the app alone is on screen, and is rightly allowed.
+            check("share sheet: seen over the app", wait_for(
+                lambda: (call("GET", base + "/wda/activeAppInfo")[2].get("value") or {}).get("state") not in (None, "allowed"), 40))
+            time.sleep(2)
         info = call("GET", base + "/wda/activeAppInfo")[2].get("value") or {}
         if argument == "--webview-fixture" and info.get("state") == "allowed":
             # A WKWebView of the app itself may be attributed to the app by accessibility: then nothing else is seen.
