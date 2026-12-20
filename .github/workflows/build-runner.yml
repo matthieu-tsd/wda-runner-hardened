@@ -126,7 +126,7 @@ jobs:
               | grep -F "$token" | grep -oE "[A-Za-z][A-Za-z0-9_.-]*\[[0-9]+:" | sed 's/\[.*//' | sort | uniq -c | head -10 || true
             echo "Fixed lines of the runner:"
             grep -oE "System alert refused.*|Simulator only. (Refused screen|Not portrait).*|The lifetime of the runner is over.*" "runner-$1.log" \
-              | cut -c1-240 | sort | uniq -c | head -20 || true
+              | cut -c1-1200 | sort | uniq -c | head -20 || true
             [ "$result" = 0 ] || grep -E "error|Test Case|\*\* " "runner-$1.log" | grep -vE "^ +t = " | tail -20
             echo "::endgroup::"
           done

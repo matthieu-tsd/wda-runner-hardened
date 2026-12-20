@@ -127,7 +127,7 @@ static const CGFloat MTLTouchRadius = 6;
     if (MTLForegroundVerdictAllowed == state.verdict) {
       state.owners = [MTLAccessPolicy ownersInObservation:observation];
     } else {
-      [self.class logOwnersOfObservation:observation];
+      [self.class logOwnersOfObservation:observation points:points];
     }
     return state;
   } @catch (NSException *e) {
@@ -346,16 +346,26 @@ static const CGFloat MTLTouchRadius = 6;
 }
 
 // Which application is in front is private on a device. A simulator only has test data.
-+ (void)logOwnersOfObservation:(MTLForegroundObservation *)observation
++ (void)logOwnersOfObservation:(MTLForegroundObservation *)observation points:(NSArray<NSValue *> *)points
 {
 #if TARGET_OS_SIMULATOR
-  NSUInteger missing = 0;
-  for (NSNumber *pid in observation.pointPIDs) {
-    missing += 0 == pid.intValue ? 1 : 0;
+  NSMutableArray<NSString *> *others = [NSMutableArray array];
+  for (NSUInteger index = 0; index < observation.pointPIDs.count && index < points.count; index++) {
+    NSNumber *pid = observation.pointPIDs[index];
+    if (pid.intValue == observation.frontPID || others.count >= 24) {
+      continue;
+    }
+    CGPoint point = points[index].CGPointValue;
+    NSString *owner = observation.activeBundleIDs[pid] ?: observation.ownerBundleIDs[pid] ?: @"-";
+    [others addObject:[NSString stringWithFormat:@"%.0f,%.0f=%d:%@", point.x, point.y, pid.intValue, owner]];
   }
-  NSLog(@"Simulator only. Refused screen: owners %@, active %@, points without an owner %@ of %@, portrait %@, screen %@",
-        [MTLAccessPolicy ownersInObservation:observation], observation.activeBundleIDs.allValues, @(missing),
-        @(observation.pointPIDs.count), @(observation.isPortrait), NSStringFromCGSize([self screenSize]));
+  NSLog(@"Simulator only. Refused screen: front %d %@, system %d, portrait %d, screen %@, points elsewhere %@ of %@: %@",
+        observation.frontPID, observation.activeBundleIDs[@(observation.frontPID)] ?: @"-", observation.systemPID,
+        observation.isPortrait ? 1 : 0, NSStringFromCGSize([self screenSize]), @(others.count),
+        @(observation.pointPIDs.count), [others componentsJoinedByString:@" "]);
+#else
+  (void)observation;
+  (void)points;
 #endif
 }
 
