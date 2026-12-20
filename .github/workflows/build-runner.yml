@@ -82,47 +82,64 @@ jobs:
       - name: Refuse to start without a valid environment
         run: |
           set -uo pipefail
-          TEST_RUNNER_MTL_TOKEN=invalid TEST_RUNNER_MTL_ALLOWED_BUNDLES=com.facebook.IntegrationApp \
-            xcodebuild test-without-building -project WebDriverAgent.xcodeproj -scheme WebDriverAgentRunner \
-            -destination "id=$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > no-token.log 2>&1 &
-          pid=$!
-          while kill -0 "$pid" 2>/dev/null; do
-            if curl -s -o /dev/null --max-time 1 http://127.0.0.1:8100/status; then
-              echo "The server answers without a valid token"; kill "$pid"; exit 1
-            fi
-            sleep 0.5
+          valid=$(openssl rand -hex 32)
+          echo "::add-mask::$valid"
+          for case in "invalid 600" "$valid none"; do
+            set -- $case
+            env TEST_RUNNER_MTL_TOKEN="$1" TEST_RUNNER_MTL_ALLOWED_BUNDLES=com.facebook.IntegrationApp \
+              $([ "$2" = none ] || echo TEST_RUNNER_MTL_MAX_SECONDS="$2") \
+              xcodebuild test-without-building -project WebDriverAgent.xcodeproj -scheme WebDriverAgentRunner \
+              -destination "id=$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > no-start.log 2>&1 &
+            pid=$!
+            while kill -0 "$pid" 2>/dev/null; do
+              if curl -s -o /dev/null --max-time 1 http://127.0.0.1:8100/status; then
+                echo "The server answers without a valid environment"; kill "$pid"; exit 1
+              fi
+              sleep 0.5
+            done
+            grep -c "The server does not start" no-start.log
           done
-          grep -E "The server does not start|\*\* " no-token.log
-          grep -q "The server does not start" no-token.log
 
-      - name: Smoke test of the routes
-        timeout-minutes: 25
+      - name: Smoke test of the routes, the deadline and the silence
+        timeout-minutes: 45
         run: |
           set -uo pipefail
-          token=$(openssl rand -hex 32)
-          echo "::add-mask::$token"
           xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/IntegrationApp.app
-          TEST_RUNNER_MTL_TOKEN=$token TEST_RUNNER_MTL_ALLOWED_BUNDLES=com.facebook.IntegrationApp \
-            xcodebuild test-without-building -project WebDriverAgent.xcodeproj -scheme WebDriverAgentRunner \
-            -destination "id=$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > runner.log 2>&1 &
-          pid=$!
           result=0
-          SMOKE_TOKEN=$token SMOKE_DEVICE=$DEVICE python3 Scripts/ci/smoke.py || result=1
-          for _ in $(seq 60); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-          if kill -0 "$pid" 2>/dev/null; then echo "The runner is still running"; kill "$pid"; result=1; fi
-          if grep -q "$token" runner.log; then echo "The token is in the log of the runner"; result=1; fi
-          echo "Lines of the simulator log with the token, by process:"
-          xcrun simctl spawn "$DEVICE" log show --last 20m --style compact --info --debug 2>/dev/null \
-            | grep -F "$token" | sed "s/$token/<token>/g" | cut -c1-200 | sort -u -k4 | head -20 || true
-          echo "Refused system alerts:"
-          grep -o "System alert refused.*" runner.log | sort | uniq -c || true
-          [ "$result" = 0 ] || grep -vE "already cancelled|^ +t = " runner.log | tail -60
+          # mode, MTL_MAX_SECONDS, MTL_ALLOW_SCREENSHOTS
+          for case in "routes 900 1" "deadline 60 0" "silence 300 0"; do
+            set -- $case
+            echo "::group::$1"
+            token=$(openssl rand -hex 32)
+            echo "::add-mask::$token"
+            TEST_RUNNER_MTL_TOKEN=$token TEST_RUNNER_MTL_ALLOWED_BUNDLES=com.facebook.IntegrationApp \
+              TEST_RUNNER_MTL_MAX_SECONDS=$2 TEST_RUNNER_MTL_ALLOW_SCREENSHOTS=$3 \
+              xcodebuild test-without-building -project WebDriverAgent.xcodeproj -scheme WebDriverAgentRunner \
+              -destination "id=$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > "runner-$1.log" 2>&1 &
+            pid=$!
+            SMOKE_MODE=$1 SMOKE_MAX_SECONDS=$2 SMOKE_TOKEN=$token SMOKE_DEVICE=$DEVICE python3 Scripts/ci/smoke.py || result=1
+            for _ in $(seq 60); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+            if kill -0 "$pid" 2>/dev/null; then echo "The runner is still running"; kill "$pid"; result=1; fi
+            if grep -q "$token" "runner-$1.log"; then echo "The token is in the log of the runner"; result=1; fi
+            echo "Processes which logged the token on the simulator:"
+            xcrun simctl spawn "$DEVICE" log show --last 20m --style compact --info --debug 2>/dev/null \
+              | grep -F "$token" | awk '{print $4}' | sort | uniq -c | head -10 || true
+            echo "Fixed lines of the runner:"
+            grep -oE "System alert refused.*|Simulator only. Refused screen.*|The lifetime of the runner is over.*" "runner-$1.log" \
+              | cut -c1-240 | sort | uniq -c | head -20 || true
+            [ "$result" = 0 ] || grep -E "error|Test Case|\*\* " "runner-$1.log" | grep -vE "^ +t = " | tail -20
+            echo "::endgroup::"
+          done
           exit "$result"
 
   build:
     needs: [unit, routes]
     runs-on: macos-15
     timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -144,6 +161,11 @@ jobs:
           grep -q "WebDriverAgentRunner-Runner.app/PlugIns/WebDriverAgentRunner.xctest/WebDriverAgentRunner" files.txt
           if grep -q "embedded.mobileprovision" files.txt; then echo "Unexpected provisioning profile"; exit 1; fi
           shasum -a 256 "$ZIP_PKG_NAME" | tee "$ZIP_PKG_NAME.sha256" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest the origin of the zip
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: WebDriverAgentRunner-Runner.zip
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

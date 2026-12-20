@@ -46,6 +46,21 @@
   self.button.accessibilityCustomActions = @[action1, action2];
 }
 
+// Used by Scripts/ci/smoke.py: a share sheet, drawn by another process, over the lower part of the screen.
+- (void)viewDidAppear:(BOOL)animated
+{
+  [super viewDidAppear:animated];
+#if !TARGET_OS_TV
+  static BOOL isShared = NO;
+  if (!isShared && [NSProcessInfo.processInfo.arguments containsObject:@"--share-fixture"]) {
+    isShared = YES;
+    UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[@"Share fixture"]
+                                                                        applicationActivities:nil];
+    [self presentViewController:share animated:NO completion:nil];
+  }
+#endif
+}
+
 - (IBAction)showCoordinateProbe:(id)sender
 {
   [self.navigationController pushViewController:[FBCoordinateProbeViewController new] animated:NO];

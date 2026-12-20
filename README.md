@@ -1,8 +1,12 @@
 # WebDriverAgent
 
-> **This is a hardened fork**, for testing your own apps on your own iPhone. The runner only starts with a session token
-> and a list of allowed apps, listens on the loopback address and has a short list of routes: see
-> [MTL_ROUTES.md](MTL_ROUTES.md). Only the iOS targets are supported. The rest of this page describes the upstream project.
+> **This is a hardened fork**, for testing your own apps on your own iPhone. The runner starts only with a session
+> token, a list of allowed apps and an absolute lifetime; it listens on the loopback address, exits after 20 seconds
+> without a request from the PC, and has a short list of routes: see [MTL_ROUTES.md](MTL_ROUTES.md) (protocol 2).
+> It refuses whatever it cannot prove belongs to the allowed app in portrait: other processes on screen or under a
+> touch, system alerts it cannot attribute, buttons that grant a permission, paste commands. Screenshots are off by
+> default. Only the iOS targets are supported. CI builds an unsigned device runner with a provenance attestation
+> (`gh attestation verify <zip> --repo <owner>/<repo>`). The rest of this page describes the upstream project.
 
 [![NPM version](http://img.shields.io/npm/v/appium-webdriveragent.svg)](https://npmjs.org/package/appium-webdriveragent)
 [![Downloads](http://img.shields.io/npm/dm/appium-webdriveragent.svg)](https://npmjs.org/package/appium-webdriveragent)

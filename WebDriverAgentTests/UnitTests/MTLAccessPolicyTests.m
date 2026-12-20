@@ -422,9 +422,9 @@ static const int MTLRunnerPID = 500;
 // C3
 - (void)testPasteCommands
 {
-  for (NSString *label in @[@"Paste", @"paste", @"Coller", @"Pegar", @"Einsetzen", @"Einfügen", @"Incolla", @"Colar", @"Plakken",
+  for (NSString *label in @[@"Paste", @"paste", @"Coller", @"Pegar", @"Einsetzen", @"EinfÃ¼gen", @"Incolla", @"Colar", @"Plakken",
                             @"Paste and Go", @"Coller et aller", @"AutoFill", @"Remplissage auto", @"Remplissage automatique",
-                            @"Autorrelleno", @"Automatisch ausfüllen", @"Compilazione automatica", @"Preenchimento automático",
+                            @"Autorrelleno", @"Automatisch ausfÃ¼llen", @"Compilazione automatica", @"Preenchimento automÃ¡tico",
                             @"  Coller  ", @"Paste\u00a0and Match Style"]) {
     XCTAssertTrue([MTLAccessPolicy isPasteLabel:label], @"%@", label);
   }
@@ -437,14 +437,14 @@ static const int MTLRunnerPID = 500;
 // C2: the runner can refuse, never grant.
 - (void)testRefusalLabels
 {
-  for (NSString *label in @[@"Don’t Allow", @"Don't Allow", @"don’t allow", @"Ne pas autoriser", @"Ne\u00a0pas autoriser",
-                            @"Ask App Not to Track", @"Demander à l’app de ne pas me suivre", @"Cancel", @"Annuler", @"Not Now",
-                            @"No permitir", @"Nicht erlauben", @"Non consentire", @"Não permitir", @"Don’t Allow Paste"]) {
+  for (NSString *label in @[@"Donâ€™t Allow", @"Don't Allow", @"donâ€™t allow", @"Ne pas autoriser", @"Ne\u00a0pas autoriser",
+                            @"Ask App Not to Track", @"Demander Ã  lâ€™app de ne pas me suivre", @"Cancel", @"Annuler", @"Not Now",
+                            @"No permitir", @"Nicht erlauben", @"Non consentire", @"NÃ£o permitir", @"Donâ€™t Allow Paste"]) {
     XCTAssertTrue([MTLAccessPolicy isRefusalLabel:label], @"%@", label);
   }
-  for (NSString *label in @[@"", @"OK", @"Allow", @"Autoriser", @"Allow Full Access", @"Autoriser l’accès complet",
-                            @"Limit Access…", @"Allow While Using App", @"Allow Once", @"Allow Paste", @"Autoriser le collage",
-                            @"Continue", @"Settings", @"Réglages", @"Don’t Allow Allow", @"Keep Only While Using"]) {
+  for (NSString *label in @[@"", @"OK", @"Allow", @"Autoriser", @"Allow Full Access", @"Autoriser lâ€™accÃ¨s complet",
+                            @"Limit Accessâ€¦", @"Allow While Using App", @"Allow Once", @"Allow Paste", @"Autoriser le collage",
+                            @"Continue", @"Settings", @"RÃ©glages", @"Donâ€™t Allow Allow", @"Keep Only While Using"]) {
     XCTAssertFalse([MTLAccessPolicy isRefusalLabel:label], @"%@", label);
   }
   XCTAssertFalse([MTLAccessPolicy isRefusalLabel:nil]);
@@ -502,7 +502,7 @@ static const int MTLRunnerPID = 500;
   observation = [self alertObservation];
   XCTAssertNil([self.policy bundleIDForSystemAlertText:text observation:observation foregroundNames:@{}]);
   XCTAssertNil([self.policy bundleIDForSystemAlertText:text observation:observation
-                                       foregroundNames:@{@"com.example.app": @"Notes", @"com.example.app-two": @"Mail"}]);
+                                       foregroundNames:(@{@"com.example.app": @"Notes", @"com.example.app-two": @"Mail"})]);
   XCTAssertNil([self.policy bundleIDForSystemAlertText:text observation:observation foregroundNames:@{@"com.example.other": @"Notes"}]);
   XCTAssertNil([self.policy bundleIDForSystemAlertText:text observation:observation foregroundNames:@{@"com.example.app": @""}]);
   observation.systemPID = 0;

@@ -16,6 +16,7 @@
 #import "FBRouteRequest.h"
 #import "FBScreenshot.h"
 #import "FBSession.h"
+#import "FBXCAXClientProxy.h"
 #import "FBXCAccessibilityElement.h"
 #import "FBXCElementSnapshotWrapper+Helpers.h"
 #import "FBXCTestDaemonsProxy.h"
@@ -742,7 +743,7 @@ typedef id<FBResponsePayload> _Nonnull (^MTLGuardedBlock)(XCUIApplication *appli
       return nil;
     }
     MTLAlert *alert = [MTLAlert alertWithSnapshot:[element fb_standardSnapshot]
-                                         ownerPID:system.accessibilityElement.processIdentifier
+                                         ownerPID:[FBXCAXClientProxy.sharedClient systemApplication].processIdentifier
                                          isSystem:YES];
     NSString *bundleID = [self.foregroundGuard applicationForSystemAlertText:alert.text].bundleID;
     if (nil == alert || nil == bundleID) {
