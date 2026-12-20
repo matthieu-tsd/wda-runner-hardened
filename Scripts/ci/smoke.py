@@ -236,7 +236,7 @@ def routes():
                 ("POST", "/wda/keys", {"text": "a", "pid": pid}), ("GET", "/alert", None))
 
     def expect_all_refused(situation, pid=1, errors=REFUSALS):
-        for method, path, body in guarded(pid):
+        for method, path, body in guarded(pid if isinstance(pid, int) and pid > 0 else 1):
             result = call(method, base + path, body)
             error = (result[2].get("value") or {}).get("error") if isinstance(result[2].get("value"), dict) else None
             check(f"{method} {path} refused: {situation}", result[0] == 403 and error in errors, verdict(result))
@@ -334,6 +334,11 @@ def routes():
 
     # System alerts raised by the app: never granted
     for button in ("Create Notification Alert", "Create Camera Roll Access Alert"):
+        # A fresh start for each one: after a refusal, SpringBoard may keep a window over the app for a while,
+        # and every request is refused meanwhile.
+        subprocess.run(["xcrun", "simctl", "terminate", DEVICE, APP], check=False)
+        pid = (expect_value(f"launch before {button}", call("POST", base + "/wda/apps/launch", {"bundleId": APP})) or {}).get("pid")
+        tap(label="Alerts", type="Button")
         tap(label=button, type="Button")
         if not wait_for(lambda: call("GET", base + "/alert")[0] == 200):
             check(f"system alert: {button}", False, verdict(call("GET", base + "/alert")))
@@ -352,6 +357,9 @@ def routes():
         if allowed:
             expect_value("refusal", call("POST", base + "/alert/press", {"button": allowed[0], "alertId": alert["alertId"]}))
         check("the system alert is gone", wait_for(lambda: call("GET", base + "/alert")[0] == 404))
+        time.sleep(1)
+        info = call("GET", base + "/wda/activeAppInfo")[2].get("value") or {}
+        print(f"      after the refusal: state {info.get('state')}", flush=True)
 
     # Typing
     check("terminate", expect_value("terminate", call("POST", base + "/wda/apps/terminate", {"bundleId": APP})) is True)
@@ -401,7 +409,8 @@ def routes():
             continue
         expect_all_refused(situation, info.get("pid") or pid)
 
-    # Another app in front
+    # Another app in front. The share sheet of the fixture would still be over the app when it comes back.
+    subprocess.run(["xcrun", "simctl", "terminate", DEVICE, APP], check=False)
     subprocess.run(["xcrun", "simctl", "launch", DEVICE, OTHER_APP], check=True, stdout=subprocess.DEVNULL)
     wait_for(lambda: (call("GET", base + "/wda/activeAppInfo")[2].get("value") or {}).get("state") != "allowed")
     time.sleep(2)
