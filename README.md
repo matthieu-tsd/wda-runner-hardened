@@ -1,5 +1,9 @@
 # WebDriverAgent
 
+> **This is a hardened fork**, for testing your own apps on your own iPhone. The runner only starts with a session token
+> and a list of allowed apps, listens on the loopback address and has a short list of routes: see
+> [MTL_ROUTES.md](MTL_ROUTES.md). Only the iOS targets are supported. The rest of this page describes the upstream project.
+
 [![NPM version](http://img.shields.io/npm/v/appium-webdriveragent.svg)](https://npmjs.org/package/appium-webdriveragent)
 [![Downloads](http://img.shields.io/npm/dm/appium-webdriveragent.svg)](https://npmjs.org/package/appium-webdriveragent)
 

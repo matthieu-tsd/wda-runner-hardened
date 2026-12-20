@@ -12,12 +12,12 @@ This file is the reference for clients.
 | Variable | Rule |
 |---|---|
 | `MTL_TOKEN` | Required. Exactly 64 hexadecimal characters. Use a new random value for each session. |
-| `MTL_ALLOWED_BUNDLES` | Required. Comma-separated bundle ids, exact and case-sensitive. No wildcard. `com.apple.*` is refused. One invalid entry invalidates the whole list. |
+| `MTL_ALLOWED_BUNDLES` | Required. Bundle ids separated by a comma, without spaces, exact and case-sensitive. No wildcard. `com.apple.*` is refused. One invalid entry invalidates the whole list. |
 | `USE_PORT` | Optional, default `8100`. There is no fallback to another port. |
 
 If the token or the list is missing or invalid, the server does not start and the runner ends. `USE_IP` is ignored:
 the listener is bound to `127.0.0.1` in code. The token is removed from the process environment once read and is
-never logged.
+never logged. Once the server listens, the runner logs `MTL server ready`.
 
 The runner also ends by itself after **30 minutes without an authenticated request**. `GET /status` counts as one.
 
