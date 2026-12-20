@@ -15,6 +15,7 @@
 #import "FBHTTPServer.h"
 #import "FBSession.h"
 #import "MTLAccessPolicy.h"
+#import "MTLLifetime.h"
 
 static NSString *const MTLToken = @"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 static NSString *const MTLWrongToken = @"00112233445566778899aabbccddeeff00112233445566778899aabbccddeefe";
@@ -37,6 +38,11 @@ static atomic_int gAuthorizedHits;
   self.server.accessPolicy = [MTLAccessPolicy policyWithEnvironment:@{
     @"MTL_TOKEN": MTLToken,
     @"MTL_ALLOWED_BUNDLES": @"com.example.app",
+  }];
+  self.server.lifetime = [MTLLifetime lifetimeWithEnvironment:@{@"MTL_MAX_SECONDS": @"7200"} startTime:MTLLifetime.now];
+  [self.server get:@"/items/:sessionID/probe" withBlock:^(RouteRequest *request, RouteResponse *response) {
+    atomic_fetch_add(&gAuthorizedHits, 1);
+    [response respondWithString:[@"param-" stringByAppendingString:request.params[@"sessionID"] ?: @"none"]];
   }];
   for (NSString *verb in @[@"GET", @"POST"]) {
     [self.server handleMethod:verb withPath:@"/probe" block:^(RouteRequest *request, RouteResponse *response) {
@@ -138,6 +144,98 @@ static atomic_int gAuthorizedHits;
   XCTAssertFalse([server start:&error]);
   XCTAssertNotNil(error);
   XCTAssertFalse(server.isRunning);
+}
+
+- (void)testServerDoesNotStartWithoutALifetime
+{
+  FBHTTPServer *server = [FBHTTPServer new];
+  server.accessPolicy = self.server.accessPolicy;
+  server.port = 0;
+  NSError *error;
+  XCTAssertFalse([server start:&error]);
+  XCTAssertFalse(server.isRunning);
+}
+
+// The client checks who answers before it sends the token: only a holder of the token can compute this.
+- (void)testProofOfTheTokenBeforeAuthorization
+{
+  NSString *challenge = [@"" stringByPaddingToLength:64 withString:@"ab" startingAtIndex:0];
+  int fd = [self connectedSocket];
+  [self send:[self request:@"GET /probe HTTP/1.1" headers:@[[@"X-MTL-Challenge: " stringByAppendingString:challenge]]] toSocket:fd];
+  NSString *response = [self readSocket:fd until:nil didClose:NULL];
+  close(fd);
+  [self assertRefusedWithoutLeak:response];
+  XCTAssertTrue([response containsString:@"X-MTL-Proof: 35b7c5e51cedafa16b205cd4db24aeccab2c193271a8f14ffe2a6cdb319c097c\r\n"], @"%@", response);
+
+  for (NSString *value in @[@"", @"ab", challenge.uppercaseString, [challenge stringByAppendingString:@"0"]]) {
+    fd = [self connectedSocket];
+    [self send:[self request:@"GET /probe HTTP/1.1" headers:@[[@"X-MTL-Challenge: " stringByAppendingString:value]]] toSocket:fd];
+    response = [self readSocket:fd until:nil didClose:NULL];
+    close(fd);
+    [self assertRefusedWithoutLeak:response];
+    XCTAssertFalse([response.lowercaseString containsString:@"x-mtl-proof"], @"%@", response);
+  }
+
+  fd = [self connectedSocket];
+  NSString *header = [@"X-MTL-Challenge: " stringByAppendingString:challenge];
+  [self send:[self request:@"GET /probe HTTP/1.1" headers:@[header, header]] toSocket:fd];
+  response = [self readSocket:fd until:nil didClose:NULL];
+  close(fd);
+  XCTAssertTrue([response containsString:@"HTTP/1.1 400"], @"%@", response);
+  XCTAssertEqual(atomic_load(&gAuthorizedHits), 0);
+}
+
+// GPT, HTTP contract: a query parameter never stands for a path parameter, and appears once.
+- (void)testAmbiguousQueriesAreRefused
+{
+  NSString *header = [@"Authorization: Bearer " stringByAppendingString:MTLToken];
+  NSArray<NSString *> *refused = @[@"GET /items/abc/probe?sessionID=other HTTP/1.1", @"GET /probe?sessionID=other HTTP/1.1",
+                                   @"GET /probe?a=1&a=2 HTTP/1.1", @"GET /probe?a&a HTTP/1.1"];
+  for (NSString *line in refused) {
+    int fd = [self connectedSocket];
+    [self send:[self request:line headers:@[header]] toSocket:fd];
+    NSString *response = [self readSocket:fd until:@"invalid argument" didClose:NULL];
+    close(fd);
+    XCTAssertTrue([response containsString:@"HTTP/1.1 400"], @"%@ %@", line, response);
+  }
+  XCTAssertEqual(atomic_load(&gAuthorizedHits), 0);
+
+  int fd = [self connectedSocket];
+  [self send:[self request:@"GET /items/abc/probe?a=1&b=2 HTTP/1.1" headers:@[header]] toSocket:fd];
+  NSString *response = [self readSocket:fd until:@"param-" didClose:NULL];
+  close(fd);
+  XCTAssertTrue([response containsString:@"param-abc"], @"%@", response);
+}
+
+// F5: connections are capped, before any token is read.
+- (void)testConnectionsAreCapped
+{
+  NSMutableArray<NSNumber *> *sockets = [NSMutableArray array];
+  for (NSUInteger index = 0; index < 16; index++) {
+    int fd = [self connectedSocket];
+    XCTAssertGreaterThanOrEqual(fd, 0);
+    [sockets addObject:@(fd)];
+  }
+  [NSThread sleepForTimeInterval:0.5];
+  int extra = [self connectedSocket];
+  [self send:[self authorizedProbe] toSocket:extra];
+  BOOL didClose = NO;
+  NSString *response = [self readSocket:extra until:nil didClose:&didClose];
+  close(extra);
+  XCTAssertFalse([response containsString:@"probe-ok"], @"%@", response);
+  XCTAssertEqual(atomic_load(&gAuthorizedHits), 0);
+
+  int first = sockets.firstObject.intValue;
+  [self send:[self authorizedProbe] toSocket:first];
+  XCTAssertTrue([[self readSocket:first until:@"probe-ok" didClose:NULL] containsString:@"probe-ok"]);
+  for (NSNumber *fd in sockets) {
+    close(fd.intValue);
+  }
+  [NSThread sleepForTimeInterval:0.5];
+  int again = [self connectedSocket];
+  [self send:[self authorizedProbe] toSocket:again];
+  XCTAssertTrue([[self readSocket:again until:@"probe-ok" didClose:NULL] containsString:@"probe-ok"]);
+  close(again);
 }
 
 - (void)testAuthorizedRequest
@@ -243,19 +341,19 @@ static atomic_int gAuthorizedHits;
 
 - (void)testOnlyAuthorizedRequestsCountAsActivity
 {
-  uint64_t start = self.server.lastAuthorizedRequestTime;
+  uint64_t start = self.server.lifetime.lastRequestTime;
   XCTAssertTrue(start > 0);
   int fd = [self connectedSocket];
   [self send:[self request:@"GET /probe HTTP/1.1" headers:@[]] toSocket:fd];
   [self readSocket:fd until:nil didClose:NULL];
   close(fd);
-  XCTAssertEqual(self.server.lastAuthorizedRequestTime, start);
+  XCTAssertEqual(self.server.lifetime.lastRequestTime, start);
 
   fd = [self connectedSocket];
   [self send:[self authorizedProbe] toSocket:fd];
   [self readSocket:fd until:@"probe-ok" didClose:NULL];
   close(fd);
-  XCTAssertTrue(self.server.lastAuthorizedRequestTime > start);
+  XCTAssertTrue(self.server.lifetime.lastRequestTime > start);
 }
 
 - (void)testServerIsNotReachableFromTheNetwork

@@ -57,4 +57,12 @@
   XCTAssertEqual(FBConfiguration.sharedInstance.httpRequestBodySizeLimit, 1024ull);
 }
 
+// The variable can lower the limit written in MTL_ROUTES.md, never raise it.
+- (void)testHttpRequestBodySizeLimitCannotBeRaised
+{
+  setenv("MAX_HTTP_REQUEST_BODY_SIZE", "104857600", 1);
+  XCTAssertEqual(FBConfiguration.sharedInstance.httpRequestBodySizeLimit, 1024ull * 1024ull);
+  unsetenv("MAX_HTTP_REQUEST_BODY_SIZE");
+}
+
 @end

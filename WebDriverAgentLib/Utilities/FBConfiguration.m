@@ -155,7 +155,8 @@ static NSString *const axSettingsClassName = @"AXSettings";
   if (limit.length > 0) {
     long long parsedLimit = [limit longLongValue];
     if (parsedLimit > 0) {
-      return (UInt64)parsedLimit;
+      // The variable can only lower the documented limit.
+      return MIN((UInt64)parsedLimit, (UInt64)DefaultHttpRequestBodySizeLimit);
     }
   }
 

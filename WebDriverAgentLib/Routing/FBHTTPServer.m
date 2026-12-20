@@ -15,6 +15,7 @@
 #import "FBTCPSocket.h"
 #import "FBSession.h"
 #import "MTLAccessPolicy.h"
+#import "MTLLifetime.h"
 
 #include <time.h>
 
@@ -111,7 +112,6 @@ static BOOL FBParseContentLength(NSString *value, NSUInteger *outLength)
 
 @interface FBHTTPServer () <FBTCPSocketDelegate>
 
-@property (atomic, readwrite) uint64_t lastAuthorizedRequestTime;
 @property (nonatomic, nullable, strong) FBTCPSocket *socket;
 @property (nonatomic, strong) NSMutableArray<FBHTTPRoute *> *routes;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *defaultHeaders;
@@ -147,6 +147,10 @@ static BOOL FBParseContentLength(NSString *value, NSUInteger *outLength)
 // the previous CocoaHTTPServer stack enforced.
 static const NSTimeInterval FBIncompleteRequestTimeout = 30.0;
 static const int64_t FBStaleConnectionSweepIntervalSec = 10;
+// A client needs one connection for each concurrent request. The others are closed, whatever they send.
+static const NSUInteger MTLMaxConnections = 16;
+static NSString *const MTLChallengeHeader = @"x-mtl-challenge";
+static NSString *const MTLProofHeader = @"X-MTL-Proof";
 
 @implementation FBHTTPServer
 
@@ -260,15 +264,14 @@ static const int64_t FBStaleConnectionSweepIntervalSec = 10;
 
 - (BOOL)start:(NSError **)error
 {
-  if (nil == self.accessPolicy) {
+  if (nil == self.accessPolicy || nil == self.lifetime) {
     if (error) {
       *error = [NSError errorWithDomain:@"FBHTTPServer"
                                    code:1
-                               userInfo:@{NSLocalizedDescriptionKey: @"An access policy is required"}];
+                               userInfo:@{NSLocalizedDescriptionKey: @"An access policy and a lifetime are required"}];
     }
     return NO;
   }
-  self.lastAuthorizedRequestTime = clock_gettime_nsec_np(CLOCK_MONOTONIC);
   FBTCPSocket *socket = [[FBTCPSocket alloc] initWithPort:self.port];
   socket.delegate = self;
   if (![socket startWithError:error]) {
@@ -334,6 +337,11 @@ static const int64_t FBStaleConnectionSweepIntervalSec = 10;
 - (void)didClientConnect:(nw_connection_t)newClient
 {
   @synchronized (self.connectionBuffers) {
+    if (self.connectionBuffers.count >= MTLMaxConnections) {
+      // Without a buffer, whatever it sends before it is closed is dropped.
+      nw_connection_cancel(newClient);
+      return;
+    }
     [self.connectionBuffers setObject:[NSMutableData data] forKey:newClient];
     // Starts at connect, so a peer that connects and then sends nothing is reaped too.
     [self.incompleteRequestStarts setObject:[NSDate date] forKey:newClient];
@@ -502,7 +510,7 @@ static const int64_t FBStaleConnectionSweepIntervalSec = 10;
     // "Transfer-Encoding:" mask an earlier "chunked", and the last Content-Length drive parsing.
     // A repeated token is refused for the same reason: which one counts must not be a guess.
     if (([normalizedName isEqualToString:@"content-length"] || [normalizedName isEqualToString:@"transfer-encoding"]
-         || [normalizedName isEqualToString:@"authorization"])
+         || [normalizedName isEqualToString:@"authorization"] || [normalizedName isEqualToString:MTLChallengeHeader])
         && nil != requestHeaders[normalizedName]) {
       [self respondBadRequestToClient:client];
       return nil;
@@ -581,10 +589,10 @@ static const int64_t FBStaleConnectionSweepIntervalSec = 10;
   // Here, and not in the routes: this is the only place every request goes through, whether it opens the
   // connection, reuses it or was pipelined.
   if (![self.accessPolicy isAuthorizedWithHeaderValue:requestHeaders[@"authorization"]]) {
-    [self respondUnauthorizedToClient:client];
+    [self respondUnauthorizedToClient:client challenge:requestHeaders[MTLChallengeHeader]];
     return nil;
   }
-  self.lastAuthorizedRequestTime = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+  [self.lifetime recordRequestAtTime:MTLLifetime.now];
   NSUInteger contentLength = 0;
   if (![self resolveBodyLength:&contentLength fromHeaderFields:requestHeaders forClient:client]) {
     return nil;
@@ -660,13 +668,18 @@ static const int64_t FBStaleConnectionSweepIntervalSec = 10;
   [self failClient:client withResponse:badRequest];
 }
 
-- (void)respondUnauthorizedToClient:(nw_connection_t)client
+// A client can ask for a proof that this is the right server before it sends the token.
+- (void)respondUnauthorizedToClient:(nw_connection_t)client challenge:(nullable NSString *)challenge
 {
   RouteResponse *unauthorized = [RouteResponse new];
   id<FBResponsePayload> payload = FBResponseWithStatus([FBCommandStatus errorWithCode:@"unauthorized"
                                                                            statusCode:kHTTPStatusCodeUnauthorized
                                                                               message:@"A valid token is required"]);
   [payload dispatchWithResponse:unauthorized];
+  NSString *proof = [self.accessPolicy proofForChallenge:challenge];
+  if (nil != proof) {
+    [unauthorized setHeader:MTLProofHeader value:(NSString * _Nonnull)proof];
+  }
   [self failClient:client withResponse:unauthorized];
 }
 
@@ -693,6 +706,14 @@ static const int64_t FBStaleConnectionSweepIntervalSec = 10;
 
     NSMutableDictionary<NSString *, NSString *> *params = [NSMutableDictionary dictionary];
     for (NSURLQueryItem *queryItem in requestTarget.queryItems) {
+      if (nil != params[queryItem.name] || [queryItem.name isEqualToString:@"sessionID"] || [route.keys containsObject:queryItem.name]) {
+        // Which value counts must not be a guess, and the query never stands for the path.
+        RouteResponse *ambiguous = [RouteResponse new];
+        [FBResponseWithStatus([FBCommandStatus invalidArgumentErrorWithMessage:nil traceback:nil]) dispatchWithResponse:ambiguous];
+        [self applyDefaultHeadersToResponse:ambiguous];
+        [self writeResponse:ambiguous toClient:client];
+        return;
+      }
       params[queryItem.name] = queryItem.value ?: @"";
     }
     if (route.keys.count > 0 && result.numberOfRanges == route.keys.count + 1) {

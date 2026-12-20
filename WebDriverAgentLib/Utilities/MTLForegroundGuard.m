@@ -9,32 +9,58 @@
 #import <notify.h>
 #import <unistd.h>
 
-#import "FBActiveAppDetectionPoint.h"
 #import "FBLogger.h"
 #import "FBXCAXClientProxy.h"
 #import "FBXCAccessibilityElement.h"
+#import "FBXCElementSnapshot.h"
+#import "FBXCTestDaemonsProxy.h"
+#import "XCTMessagingChannel_RunnerToDaemon-Protocol.h"
+#import "XCTestPrivateSymbols.h"
 #import "XCUIApplication+FBHelpers.h"
 #import "XCUIApplication+FBQuiescence.h"
 #import "XCUIApplication.h"
+#import "XCUIElement+FBUtilities.h"
 
 static const NSUInteger MTLMaxAttempts = 3;
 static const NSTimeInterval MTLRetryDelay = 0.2;
+static const NSTimeInterval MTLHitTestTimeout = 5.;
+// A finger covers more than one point.
+static const CGFloat MTLTouchRadius = 6;
 
 @interface MTLForegroundState ()
 @property (nonatomic, readwrite) MTLForegroundVerdict verdict;
 @property (nonatomic, copy, readwrite, nullable) NSString *bundleID;
-@property (nonatomic) int processIdentifier;
-@property (nonatomic, nullable) MTLForegroundObservation *observation;
+@property (nonatomic, readwrite) int processIdentifier;
+@property (nonatomic, copy, readwrite) NSArray<NSString *> *owners;
 @end
 
 @implementation MTLForegroundState
+
+- (instancetype)init
+{
+  if ((self = [super init])) {
+    _owners = @[];
+  }
+  return self;
+}
 
 - (NSString *)name
 {
   if (MTLForegroundVerdictAllowed == self.verdict) {
     return @"allowed";
   }
+  if (MTLForegroundVerdictNotPortrait == self.verdict) {
+    return @"not portrait";
+  }
   return MTLForegroundVerdictNotAllowed == self.verdict ? @"not allowed" : @"undetermined";
+}
+
+- (BOOL)isSameApplicationAsState:(MTLForegroundState *)state
+{
+  NSString *bundleID = state.bundleID;
+  return MTLForegroundVerdictAllowed == self.verdict && MTLForegroundVerdictAllowed == state.verdict
+    && nil != bundleID && [self.bundleID isEqualToString:(NSString * _Nonnull)bundleID]
+    && self.processIdentifier > 0 && self.processIdentifier == state.processIdentifier;
 }
 
 @end
@@ -76,28 +102,33 @@ static const NSTimeInterval MTLRetryDelay = 0.2;
       return state;
     }
 
-    CGSize size = UIScreen.mainScreen.bounds.size;
-    CGFloat margin = MIN(size.width, size.height) * (CGFloat)0.2;
     MTLForegroundObservation *observation = [self.class observationOfActiveApplications];
-    id<FBXCAccessibilityElement> front = [FBActiveAppDetectionPoint axElementWithPoint:CGPointMake(margin, margin)];
-    observation.frontPID = nil == front ? 0 : front.processIdentifier;
-    if (nil != front && nil == observation.activeBundleIDs[@(front.processIdentifier)]) {
-      observation.frontOwnerBundleID = [XCUIApplication fb_appsInfoWithAxElements:@[front]].firstObject[@"bundleId"];
+    NSMutableArray<NSValue *> *points = [NSMutableArray arrayWithObject:[self.class frontPoint]];
+    [points addObjectsFromArray:[MTLAccessPolicy gridForScreenSize:[self.class screenSize]]];
+    NSArray *elements = [self.class elementsAtPoints:points];
+    NSArray<NSNumber *> *owners = [self.class ownersOfElements:elements];
+    observation.frontPID = owners.firstObject.intValue;
+    observation.pointPIDs = owners;
+    observation.ownerBundleIDs = [self.class bundleIDsOfElements:elements except:observation.activeBundleIDs];
+
+    NSString *frontBundleID = observation.activeBundleIDs[@(observation.frontPID)];
+    if ([self.policy allowsBundleID:frontBundleID]) {
+      XCUIApplication *application = [self.class applicationWithBundleID:(NSString * _Nonnull)frontBundleID];
+      observation.isPortrait = [self.class isPortraitApplication:application];
     }
-    observation.otherPointPIDs = @[
-      @([self.class ownerOfPoint:CGPointMake(size.width / 2, size.height / 2)]),
-      @([self.class ownerOfPoint:CGPointMake(size.width / 2, size.height * (CGFloat)0.8)]),
-    ];
 
     NSString *bundleID = nil;
     int processIdentifier = 0;
-    MTLForegroundVerdict verdict = [self.policy verdictForObservation:observation
-                                                             bundleID:&bundleID
-                                                    processIdentifier:&processIdentifier];
-    state.observation = observation;
+    state.verdict = [self.policy verdictForObservation:observation
+                                              bundleID:&bundleID
+                                     processIdentifier:&processIdentifier];
     state.bundleID = bundleID;
     state.processIdentifier = processIdentifier;
-    state.verdict = verdict;
+    if (MTLForegroundVerdictAllowed == state.verdict) {
+      state.owners = [MTLAccessPolicy ownersInObservation:observation];
+    } else {
+      [self.class logOwnersOfObservation:observation];
+    }
     return state;
   } @catch (NSException *e) {
     [FBLogger log:@"The application in front cannot be determined"];
@@ -105,15 +136,45 @@ static const NSTimeInterval MTLRetryDelay = 0.2;
   }
 }
 
-- (BOOL)allowsTouchAtPoint:(CGPoint)point forState:(MTLForegroundState *)state
+- (BOOL)allowsTouchAtPoints:(NSArray<NSValue *> *)points forState:(MTLForegroundState *)state
 {
-  MTLForegroundObservation *observation = state.observation;
-  if (nil == observation || MTLForegroundVerdictAllowed != state.verdict) {
+  if (MTLForegroundVerdictAllowed != state.verdict || 0 == points.count) {
     return NO;
   }
-  return [MTLAccessPolicy allowsTouchOwnedByPID:[self.class ownerOfPoint:point]
-                              forApplicationPID:state.processIdentifier
-                                    observation:(MTLForegroundObservation * _Nonnull)observation];
+  NSArray<NSNumber *> *owners = [self.class ownersOfUnlockedPoints:[points arrayByAddingObject:[self.class frontPoint]]];
+  return [MTLAccessPolicy areAllOwners:owners equalToPID:state.processIdentifier];
+}
+
+- (BOOL)isFreeOfPasteAtPoint:(CGPoint)point application:(XCUIApplication *)application
+{
+  // The element which gets the touch: the snapshot of the application can be cut below a given depth.
+  id element = [self.class elementsAtPoints:@[[NSValue valueWithCGPoint:point]]].firstObject;
+  if (nil == element || element == NSNull.null) {
+    return NO;
+  }
+  NSError *error;
+  id<FBXCElementSnapshot> target = [FBXCAXClientProxy.sharedClient snapshotForElement:element
+                                                                           attributes:FBStandardAttributeNames()
+                                                                              inDepth:NO
+                                                                                error:&error];
+  id<FBXCElementSnapshot> tree = [application fb_standardSnapshot];
+  if (nil == target || nil == tree || [self.class isPasteSnapshot:target]) {
+    return NO;
+  }
+  __block BOOL isFree = YES;
+  [tree enumerateDescendantsUsingBlock:^(id<FBXCElementSnapshot> snapshot) {
+    if (isFree && CGRectContainsPoint(CGRectInset(snapshot.frame, -MTLTouchRadius, -MTLTouchRadius), point)
+        && [self.class isPasteSnapshot:snapshot]) {
+      isFree = NO;
+    }
+  }];
+  return isFree;
+}
+
++ (BOOL)isPoint:(CGPoint)point ownedByPID:(int)processIdentifier
+{
+  return [MTLAccessPolicy areAllOwners:[self ownersOfUnlockedPoints:@[[NSValue valueWithCGPoint:point]]]
+                            equalToPID:processIdentifier];
 }
 
 - (XCUIApplication *)applicationForSystemAlertText:(NSString *)text
@@ -123,34 +184,20 @@ static const NSTimeInterval MTLRetryDelay = 0.2;
     return nil;
   }
   MTLForegroundObservation *observation = [self.class observationOfActiveApplications];
-  // The runner itself may be listed. It shows nothing.
-  NSMutableDictionary<NSNumber *, NSString *> *activeBundleIDs = observation.activeBundleIDs.mutableCopy;
-  [activeBundleIDs removeObjectForKey:@(getpid())];
-  observation.activeBundleIDs = activeBundleIDs;
-  if (![self.policy allowsSystemAlertForObservation:observation]) {
-    [FBLogger log:@"System alert refused: another application is active"];
-    return nil;
-  }
-
-  BOOL isOneInForeground = NO;
-  NSMutableArray<XCUIApplication *> *matches = [NSMutableArray array];
+  NSMutableDictionary<NSString *, NSString *> *names = [NSMutableDictionary dictionary];
   for (NSString *bundleID in self.policy.allowedBundleIDs) {
     XCUIApplication *application = [self.class applicationWithBundleID:bundleID];
-    if (XCUIApplicationStateRunningForeground != application.state) {
-      continue;
-    }
-    isOneInForeground = YES;
-    if ([MTLAccessPolicy alertText:text namesApplication:application.label]) {
-      [matches addObject:application];
+    if (XCUIApplicationStateRunningForeground == application.state) {
+      names[bundleID] = application.label ?: @"";
     }
   }
-  if (1 == matches.count) {
-    return matches.firstObject;
+  NSString *bundleID = [self.policy bundleIDForSystemAlertText:text observation:observation foregroundNames:names];
+  if (nil == bundleID) {
+    [FBLogger log:@"System alert refused: it cannot be attributed to the allowed application in front"];
+    return nil;
   }
-  [FBLogger log:isOneInForeground
-    ? @"System alert refused: it does not name the allowed application in the foreground"
-    : @"System alert refused: no allowed application is in the foreground"];
-  return nil;
+  XCUIApplication *application = [self.class applicationWithBundleID:(NSString * _Nonnull)bundleID];
+  return [self.class isPortraitApplication:application] ? application : nil;
 }
 
 + (XCUIApplication *)applicationWithBundleID:(NSString *)bundleID
@@ -160,12 +207,36 @@ static const NSTimeInterval MTLRetryDelay = 0.2;
   return application;
 }
 
++ (CGSize)screenSize
+{
+  return UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
+}
+
 #pragma mark - Helpers
+
+// It lies under a notification banner, and below the status bar.
++ (NSValue *)frontPoint
+{
+  CGSize size = [self screenSize];
+  CGFloat margin = MIN(size.width, size.height) * (CGFloat)0.2;
+  return [NSValue valueWithCGPoint:CGPointMake(margin, margin)];
+}
+
+// All the points and the hit tests are in portrait: an application which is not, or does not fill the screen, is refused.
++ (BOOL)isPortraitApplication:(XCUIApplication *)application
+{
+  CGRect frame = application.frame;
+  CGSize size = [self screenSize];
+  return UIInterfaceOrientationPortrait == application.interfaceOrientation
+    && fabs(frame.origin.x) < 1 && fabs(frame.origin.y) < 1
+    && fabs(frame.size.width - size.width) < 1 && fabs(frame.size.height - size.height) < 1;
+}
 
 + (MTLForegroundObservation *)observationOfActiveApplications
 {
   MTLForegroundObservation *observation = [MTLForegroundObservation new];
   observation.systemPID = [FBXCAXClientProxy.sharedClient systemApplication].processIdentifier;
+  observation.runnerPID = getpid();
   NSMutableDictionary<NSNumber *, NSString *> *activeBundleIDs = [NSMutableDictionary dictionary];
   for (NSDictionary<NSString *, id> *info in [XCUIApplication fb_activeAppsInfo]) {
     activeBundleIDs[(NSNumber *)info[@"pid"]] = (NSString *)info[@"bundleId"];
@@ -174,10 +245,91 @@ static const NSTimeInterval MTLRetryDelay = 0.2;
   return observation;
 }
 
-+ (int)ownerOfPoint:(CGPoint)point
++ (BOOL)isPasteSnapshot:(id<FBXCElementSnapshot>)snapshot
 {
-  id<FBXCAccessibilityElement> element = [FBActiveAppDetectionPoint axElementWithPoint:point];
-  return nil == element ? 0 : element.processIdentifier;
+  return [MTLAccessPolicy isPasteLabel:snapshot.label] || [MTLAccessPolicy isPasteLabel:snapshot.title]
+    || [MTLAccessPolicy isPasteLabel:snapshot.identifier];
+}
+
+// The elements in the order of the points. NSNull stands for a failed or late answer.
++ (NSArray *)elementsAtPoints:(NSArray<NSValue *> *)points
+{
+  NSMutableDictionary<NSNumber *, id> *found = [NSMutableDictionary dictionary];
+  __block NSUInteger answers = 0;
+  NSUInteger expected = points.count;
+  dispatch_semaphore_t done = dispatch_semaphore_create(0);
+  id<XCTMessagingChannel_RunnerToDaemon> proxy = [FBXCTestDaemonsProxy testRunnerProxy];
+  [points enumerateObjectsUsingBlock:^(NSValue *point, NSUInteger index, BOOL *stop) {
+    [proxy _XCT_requestElementAtPoint:point.CGPointValue reply:^(id element, NSError *error) {
+      @synchronized (found) {
+        if (nil == error && nil != element) {
+          found[@(index)] = element;
+        }
+        answers++;
+        if (answers == expected) {
+          dispatch_semaphore_signal(done);
+        }
+      }
+    }];
+  }];
+  if (expected > 0) {
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MTLHitTestTimeout * NSEC_PER_SEC)));
+  }
+  NSMutableArray *result = [NSMutableArray array];
+  @synchronized (found) {
+    for (NSUInteger index = 0; index < expected; index++) {
+      [result addObject:found[@(index)] ?: NSNull.null];
+    }
+  }
+  return result.copy;
+}
+
++ (NSArray<NSNumber *> *)ownersOfElements:(NSArray *)elements
+{
+  NSMutableArray<NSNumber *> *result = [NSMutableArray array];
+  for (id element in elements) {
+    [result addObject:@(element == NSNull.null ? 0 : [(id<FBXCAccessibilityElement>)element processIdentifier])];
+  }
+  return result.copy;
+}
+
++ (NSArray<NSNumber *> *)ownersOfUnlockedPoints:(NSArray<NSValue *> *)points
+{
+  BOOL isLocked = YES;
+  if (![self readLockState:&isLocked] || isLocked) {
+    return @[];
+  }
+  return [self ownersOfElements:[self elementsAtPoints:points]];
+}
+
++ (NSDictionary<NSNumber *, NSString *> *)bundleIDsOfElements:(NSArray *)elements
+                                                       except:(NSDictionary<NSNumber *, NSString *> *)known
+{
+  NSMutableDictionary<NSNumber *, NSString *> *result = [NSMutableDictionary dictionary];
+  for (id element in elements) {
+    if (element == NSNull.null) {
+      continue;
+    }
+    NSNumber *pid = @([(id<FBXCAccessibilityElement>)element processIdentifier]);
+    if (nil == known[pid] && nil == result[pid]) {
+      result[pid] = [XCUIApplication fb_appsInfoWithAxElements:@[element]].firstObject[@"bundleId"];
+    }
+  }
+  return result.copy;
+}
+
+// Which application is in front is private on a device. A simulator only has test data.
++ (void)logOwnersOfObservation:(MTLForegroundObservation *)observation
+{
+#if TARGET_OS_SIMULATOR
+  NSUInteger missing = 0;
+  for (NSNumber *pid in observation.pointPIDs) {
+    missing += 0 == pid.intValue ? 1 : 0;
+  }
+  [FBLogger logFmt:@"Simulator only. Refused screen: owners %@, active %@, points without an owner %@ of %@, portrait %@",
+   [MTLAccessPolicy ownersInObservation:observation], observation.activeBundleIDs.allValues, @(missing),
+   @(observation.pointPIDs.count), @(observation.isPortrait)];
+#endif
 }
 
 // Read each time: the copy kept by XCUIDevice+FBHelpers only changes on the next notification.

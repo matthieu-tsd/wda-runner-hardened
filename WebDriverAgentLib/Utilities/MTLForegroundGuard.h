@@ -17,13 +17,20 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) MTLForegroundVerdict verdict;
 /*! Set only if the verdict is "allowed" */
 @property (nonatomic, copy, readonly, nullable) NSString *bundleID;
+/*! 0 unless the verdict is "allowed" */
+@property (nonatomic, readonly) int processIdentifier;
+/*! Bundle ids of everything seen on screen. Empty unless the verdict is "allowed" */
+@property (nonatomic, copy, readonly) NSArray<NSString *> *owners;
 /*! The "state" word of MTL_ROUTES.md */
 @property (nonatomic, copy, readonly) NSString *name;
+
+/** Whether both states are allowed, with the same process of the same application. */
+- (BOOL)isSameApplicationAsState:(MTLForegroundState *)state;
 
 @end
 
 /**
- Tells whether an allowed application is in front. Every failure is a refusal.
+ Tells whether an allowed application is in front, alone with the keyboard. Every failure is a refusal.
  */
 @interface MTLForegroundGuard : NSObject
 
@@ -37,13 +44,24 @@ NS_ASSUME_NONNULL_BEGIN
 - (MTLForegroundState *)currentState;
 
 /**
- Checks who owns the given screen point (portrait coordinates).
+ Whether all the points, and the main detection point, belong to the application of an allowed state right now.
+ The keyboard does not count: it has shortcuts to the pasteboard and to the saved passwords.
  */
-- (BOOL)allowsTouchAtPoint:(CGPoint)point forState:(MTLForegroundState *)state;
+- (BOOL)allowsTouchAtPoints:(NSArray<NSValue *> *)points forState:(MTLForegroundState *)state;
 
 /**
- The allowed application a system alert belongs to: the only one which runs in the foreground and is named by the
- text of the alert. nil if there is none, or if an application which is not allowed is active.
+ Whether nothing under the point looks like a paste or autofill command. NO if it cannot be read.
+ */
+- (BOOL)isFreeOfPasteAtPoint:(CGPoint)point application:(XCUIApplication *)application;
+
+/**
+ Whether the point belongs to the given process right now, with the screen unlocked.
+ */
++ (BOOL)isPoint:(CGPoint)point ownedByPID:(int)processIdentifier;
+
+/**
+ The allowed application a system alert belongs to: the only one which runs in the foreground, if iOS names it first
+ in the alert. nil if it cannot be told.
  */
 - (nullable XCUIApplication *)applicationForSystemAlertText:(nullable NSString *)text;
 
@@ -51,6 +69,9 @@ NS_ASSUME_NONNULL_BEGIN
  A handle on an application, without the wait for idle state.
  */
 + (XCUIApplication *)applicationWithBundleID:(NSString *)bundleID;
+
+/** The size of the screen in portrait. */
++ (CGSize)screenSize;
 
 @end
 

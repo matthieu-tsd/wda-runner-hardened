@@ -16,6 +16,7 @@
 #import "FBHTTPServer.h"
 #import "FBTCPSocket.h"
 #import "MTLAccessPolicy.h"
+#import "MTLLifetime.h"
 
 static atomic_int gFramingProbeHits;
 
@@ -91,6 +92,7 @@ static NSString *FBCompleteResponse(NSData *data)
     [response respondWithString:@"slow-ok"];
   }];
   self.server.accessPolicy = FBTestPolicy();
+  self.server.lifetime = [MTLLifetime lifetimeWithEnvironment:@{@"MTL_MAX_SECONDS": @"7200"} startTime:MTLLifetime.now];
   self.server.port = 0;
   NSError *error;
   XCTAssertTrue([self.server start:&error], @"%@", error);

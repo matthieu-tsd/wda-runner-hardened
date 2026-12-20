@@ -18,7 +18,7 @@
 #import "RouteRequest.h"
 #import "RouteResponse.h"
 
-@class MTLAccessPolicy;
+@class MTLAccessPolicy, MTLLifetime;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -33,8 +33,8 @@ NS_ASSUME_NONNULL_BEGIN
 /*! Checks every request, before its body is read and before routing. Required by -start: */
 @property (nonatomic, strong, nullable) MTLAccessPolicy *accessPolicy;
 
-/*! When the last authorized request was received, in nanoseconds of CLOCK_MONOTONIC. Set by -start: too */
-@property (atomic, readonly) uint64_t lastAuthorizedRequestTime;
+/*! Told about every authorized request. Required by -start: */
+@property (nonatomic, strong, nullable) MTLLifetime *lifetime;
 
 /**
  Sets the dispatch queue on which route blocks are invoked. Pass NULL to invoke them
@@ -85,7 +85,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)abandonPendingRequestsForSessionID:(NSString *)sessionID withResponse:(RouteResponse *)response;
 
 /**
- Starts listening on `port`, on the loopback address. Fails without an access policy.
+ Starts listening on `port`, on the loopback address. Fails without an access policy or a lifetime.
  */
 - (BOOL)start:(NSError **)error;
 

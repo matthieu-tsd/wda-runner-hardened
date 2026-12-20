@@ -15,6 +15,7 @@
 #import "FBHTTPServer.h"
 #import "FBSession-Private.h"
 #import "MTLAccessPolicy.h"
+#import "MTLLifetime.h"
 
 static atomic_int gSessionProbeHits;
 
@@ -70,6 +71,7 @@ static NSData *FBAuthorizedPayload(NSData *payload)
     [response respondWithString:@"session-probe-ok"];
   }];
   self.server.accessPolicy = FBTestPolicy();
+  self.server.lifetime = [MTLLifetime lifetimeWithEnvironment:@{@"MTL_MAX_SECONDS": @"7200"} startTime:MTLLifetime.now];
   self.server.port = 0;
   NSError *error;
   XCTAssertTrue([self.server start:&error], @"%@", error);

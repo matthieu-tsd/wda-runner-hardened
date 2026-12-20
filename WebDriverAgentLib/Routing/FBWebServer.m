@@ -19,17 +19,16 @@
 #import "FBLogger.h"
 #import "MTLAccessPolicy.h"
 #import "MTLCommands.h"
+#import "MTLLifetime.h"
 
-#include <time.h>
-
-static const uint64_t MTLMaxIdleTimeNs = 30ull * 60ull * NSEC_PER_SEC;
-static const NSTimeInterval MTLIdleCheckInterval = 5.;
-static const int64_t MTLForcedExitDelaySec = 5;
+static const NSTimeInterval MTLRunLoopInterval = 5.;
+static const int64_t MTLForcedExitDelaySec = 2;
 
 @interface FBWebServer ()
 @property (nonatomic, strong) FBExceptionHandler *exceptionHandler;
 @property (nonatomic, strong) FBHTTPServer *server;
 @property (nonatomic, nullable, strong) MTLAccessPolicy *accessPolicy;
+@property (nonatomic, nullable, strong) MTLLifetime *lifetime;
 @property (atomic, assign) BOOL keepAlive;
 @end
 
@@ -39,30 +38,31 @@ static const int64_t MTLForcedExitDelaySec = 5;
 {
   // Read even if the server does not start, so that the token never stays in the environment.
   self.accessPolicy = [MTLAccessPolicy policyByConsumingProcessEnvironment];
-  if (nil == self.accessPolicy) {
-    [FBLogger log:@"MTL_TOKEN or MTL_ALLOWED_BUNDLES is missing or invalid. The server does not start"];
+  self.lifetime = [MTLLifetime lifetimeWithEnvironment:NSProcessInfo.processInfo.environment startTime:MTLLifetime.now];
+  if (nil == self.accessPolicy || nil == self.lifetime) {
+    [FBLogger log:@"The MTL_* environment is missing or invalid. The server does not start"];
     return;
   }
+  // Before the server: the process ends on time even if the server, a request or this thread is stuck.
+  [self.lifetime startWatching];
   self.exceptionHandler = [FBExceptionHandler new];
-  if (![self startHTTPServerWithPolicy:(MTLAccessPolicy * _Nonnull)self.accessPolicy]) {
+  if (![self startHTTPServerWithPolicy:(MTLAccessPolicy * _Nonnull)self.accessPolicy lifetime:(MTLLifetime * _Nonnull)self.lifetime]) {
     return;
   }
 
   self.keepAlive = YES;
   NSRunLoop *runLoop = [NSRunLoop mainRunLoop];
-  while (self.keepAlive
-         && [runLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:MTLIdleCheckInterval]]) {
-    if (self.keepAlive && clock_gettime_nsec_np(CLOCK_MONOTONIC) - self.server.lastAuthorizedRequestTime > MTLMaxIdleTimeNs) {
-      [FBLogger log:@"No authorized request for a long time. The server stops"];
-      [self stopServing];
-    }
+  BOOL isRunLoopAlive = YES;
+  while (self.keepAlive && isRunLoopAlive) {
+    isRunLoopAlive = [runLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:MTLRunLoopInterval]];
   }
 }
 
-- (BOOL)startHTTPServerWithPolicy:(MTLAccessPolicy *)policy
+- (BOOL)startHTTPServerWithPolicy:(MTLAccessPolicy *)policy lifetime:(MTLLifetime *)lifetime
 {
   self.server = [[FBHTTPServer alloc] init];
   self.server.accessPolicy = policy;
+  self.server.lifetime = lifetime;
   [self.server setRouteQueue:dispatch_get_main_queue()];
   [self.server setDefaultHeader:@"Server" value:@"WebDriverAgent/1.0"];
 
@@ -71,8 +71,8 @@ static const int64_t MTLForcedExitDelaySec = 5;
                                               name:FBSessionWasKilledNotification
                                             object:nil];
 
-  [self registerRoutes:[[[MTLCommands alloc] initWithPolicy:policy] routes]];
-  [self registerShutdownRoute];
+  [self registerRoutes:[[[MTLCommands alloc] initWithPolicy:policy lifetime:lifetime] routes]];
+  [self registerShutdownRouteWithLifetime:lifetime];
 
   self.server.port = (UInt16)FBConfiguration.sharedInstance.bindingPortRange.location;
   NSError *error;
@@ -149,27 +149,31 @@ static const int64_t MTLForcedExitDelaySec = 5;
   [self.exceptionHandler handleException:exception forResponse:response];
 }
 
-- (void)registerShutdownRoute
+- (void)registerShutdownRouteWithLifetime:(MTLLifetime *)lifetime
 {
   __weak typeof(self) weakSelf = self;
-  for (NSString *verb in @[@"GET", @"POST"]) {
-    // Standalone, so that it also answers while another request is stuck.
-    [self.server handleMethod:verb withPath:@"/wda/shutdown" standalone:YES block:^(RouteRequest *request, RouteResponse *response) {
-      [FBResponseWithObject(@"shutting down") dispatchWithResponse:response];
-      // Deferred so the response is written to the client before webServerDidRequestShutdown:
-      // tears down the server's socket out from under it.
-      dispatch_async(dispatch_get_main_queue(), ^{
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (nil != strongSelf) {
-          [strongSelf.delegate webServerDidRequestShutdown:strongSelf];
-        }
-      });
-      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, MTLForcedExitDelaySec * (int64_t)NSEC_PER_SEC),
-                     dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        exit(EXIT_SUCCESS);
-      });
-    }];
-  }
+  // Standalone, so that it also answers while another request is stuck.
+  [self.server handleMethod:@"POST" withPath:@"/wda/shutdown" standalone:YES block:^(RouteRequest *request, RouteResponse *response) {
+    id arguments = 0 == request.body.length
+      ? @{}
+      : [NSJSONSerialization JSONObjectWithData:request.body options:(NSJSONReadingOptions)0 error:NULL];
+    if (![arguments isEqual:@{}] || request.params.count > 0) {
+      [FBResponseWithStatus([FBCommandStatus invalidArgumentErrorWithMessage:nil traceback:nil]) dispatchWithResponse:response];
+      return;
+    }
+    // From here nothing acts anymore, not even a request which is already running.
+    [lifetime stop];
+    [MTLLifetime exitAfterSeconds:MTLForcedExitDelaySec];
+    [FBResponseWithObject(@"shutting down") dispatchWithResponse:response];
+    // Deferred so the response is written to the client before webServerDidRequestShutdown:
+    // tears down the server's socket out from under it.
+    dispatch_async(dispatch_get_main_queue(), ^{
+      __strong typeof(weakSelf) strongSelf = weakSelf;
+      if (nil != strongSelf) {
+        [strongSelf.delegate webServerDidRequestShutdown:strongSelf];
+      }
+    });
+  }];
 }
 
 @end

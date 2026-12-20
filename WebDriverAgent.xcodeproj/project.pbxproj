@@ -13,6 +13,8 @@
 		853B51EA4CB178325D91829D /* MTLForegroundGuard.h in Headers */ = {isa = PBXBuildFile; fileRef = 55119F24625D830AD09BEBE2 /* MTLForegroundGuard.h */; };
 		BF2F7FAB21DBF0FFA245FB08 /* MTLAccessPolicy.m in Sources */ = {isa = PBXBuildFile; fileRef = 498798BC2AB067A8AF499A6E /* MTLAccessPolicy.m */; };
 		B5929872D7C65B0C67DF4C36 /* MTLAccessPolicy.h in Headers */ = {isa = PBXBuildFile; fileRef = C4D60DB6C5A47326D31316C0 /* MTLAccessPolicy.h */; };
+		A1C40F2E6B7D4C1E9F3A5B60 /* MTLLifetime.m in Sources */ = {isa = PBXBuildFile; fileRef = A1C40F2E6B7D4C1E9F3A5B62 /* MTLLifetime.m */; };
+		A1C40F2E6B7D4C1E9F3A5B61 /* MTLLifetime.h in Headers */ = {isa = PBXBuildFile; fileRef = A1C40F2E6B7D4C1E9F3A5B63 /* MTLLifetime.h */; };
 		480C07713EDA8C9DD6BB021C /* MTLCommands.m in Sources */ = {isa = PBXBuildFile; fileRef = A95EB3A4DA7D85F748ECEEC9 /* MTLCommands.m */; };
 		7591F8DF97CF9E373F29D052 /* MTLCommands.h in Headers */ = {isa = PBXBuildFile; fileRef = D035BF0C3BBFBFB2FC9C596F /* MTLCommands.h */; };
 		005B327C702EF47820887884 /* FBErrorBuilder.h in Headers */ = {isa = PBXBuildFile; fileRef = EE3A18601CDE618F00DE4205 /* FBErrorBuilder.h */; };
@@ -1313,6 +1315,8 @@
 		55119F24625D830AD09BEBE2 /* MTLForegroundGuard.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MTLForegroundGuard.h; sourceTree = "<group>"; };
 		498798BC2AB067A8AF499A6E /* MTLAccessPolicy.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MTLAccessPolicy.m; sourceTree = "<group>"; };
 		C4D60DB6C5A47326D31316C0 /* MTLAccessPolicy.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MTLAccessPolicy.h; sourceTree = "<group>"; };
+		A1C40F2E6B7D4C1E9F3A5B62 /* MTLLifetime.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MTLLifetime.m; sourceTree = "<group>"; };
+		A1C40F2E6B7D4C1E9F3A5B63 /* MTLLifetime.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MTLLifetime.h; sourceTree = "<group>"; };
 		A95EB3A4DA7D85F748ECEEC9 /* MTLCommands.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = MTLCommands.m; sourceTree = "<group>"; };
 		D035BF0C3BBFBFB2FC9C596F /* MTLCommands.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MTLCommands.h; sourceTree = "<group>"; };
 		003AAAB9CB5FB38E45E05F6F /* XCUIDeviceEventAndStateInterface-Protocol.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "XCUIDeviceEventAndStateInterface-Protocol.h"; sourceTree = "<group>"; };
@@ -2345,6 +2349,8 @@
 				55119F24625D830AD09BEBE2 /* MTLForegroundGuard.h */,
 				498798BC2AB067A8AF499A6E /* MTLAccessPolicy.m */,
 				C4D60DB6C5A47326D31316C0 /* MTLAccessPolicy.h */,
+				A1C40F2E6B7D4C1E9F3A5B62 /* MTLLifetime.m */,
+				A1C40F2E6B7D4C1E9F3A5B63 /* MTLLifetime.h */,
 				71414ECF2670A1ED003A8C5D /* LRUCache */,
 				13815F6D2328D20400CDAB61 /* FBActiveAppDetectionPoint.h */,
 				13815F6E2328D20400CDAB61 /* FBActiveAppDetectionPoint.m */,
@@ -3351,6 +3357,7 @@
 			files = (
 				853B51EA4CB178325D91829D /* MTLForegroundGuard.h in Headers */,
 				B5929872D7C65B0C67DF4C36 /* MTLAccessPolicy.h in Headers */,
+				A1C40F2E6B7D4C1E9F3A5B61 /* MTLLifetime.h in Headers */,
 				7591F8DF97CF9E373F29D052 /* MTLCommands.h in Headers */,
 				EEE376491D59FAE900ED88DD /* XCUIElement+FBWebDriverAttributes.h in Headers */,
 				715AFAC11FFA29180053896D /* FBScreen.h in Headers */,
@@ -4365,6 +4372,7 @@
 			files = (
 				FEC1C688721D69293CE52A21 /* MTLForegroundGuard.m in Sources */,
 				BF2F7FAB21DBF0FFA245FB08 /* MTLAccessPolicy.m in Sources */,
+				A1C40F2E6B7D4C1E9F3A5B60 /* MTLLifetime.m in Sources */,
 				480C07713EDA8C9DD6BB021C /* MTLCommands.m in Sources */,
 				7136A47A1E8918E60024FC3D /* XCUIElement+FBPickerWheel.m in Sources */,
 				6385F4A7220A40760095BBDB /* XCUIApplicationProcessDelay.m in Sources */,

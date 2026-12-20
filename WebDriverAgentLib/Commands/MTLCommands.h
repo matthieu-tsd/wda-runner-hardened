@@ -5,7 +5,7 @@
 
 #import <Foundation/Foundation.h>
 
-@class FBRoute, MTLAccessPolicy;
+@class FBRoute, MTLAccessPolicy, MTLLifetime;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -14,7 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @interface MTLCommands : NSObject
 
-- (instancetype)initWithPolicy:(MTLAccessPolicy *)policy NS_DESIGNATED_INITIALIZER;
+- (instancetype)initWithPolicy:(MTLAccessPolicy *)policy lifetime:(MTLLifetime *)lifetime NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;
 
