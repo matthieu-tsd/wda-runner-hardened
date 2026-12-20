@@ -213,6 +213,8 @@ press if iOS shows the menu without a label. Do not keep secrets in the clipboar
 - Hit-testing samples points: an overlay smaller than the grid step, or one without accessibility, can be missed.
 - Web content and system views hosted inside the app (photo picker, share sheet, Safari view) run in other processes:
   they are refused, including any point where they appear.
+- After a permission prompt is refused, SpringBoard may keep a window over the app for a while (seen on the
+  simulator): every request is refused meanwhile. Relaunching the app ends it.
 - XCTest writes its own messages to the device log, which can include the label of a pressed alert button. The runner
   logs only fixed texts.
 - The runner never logs the token, but the system can: on the simulator, the detailed log (`--info --debug`) holds the

@@ -333,7 +333,7 @@ def routes():
     check("the app alert is gone", wait_for(lambda: call("GET", base + "/alert")[0] == 404))
 
     # System alerts raised by the app: never granted
-    for button in ("Create Notification Alert", "Create Camera Roll Access Alert"):
+    for button in ("Create Notification Alert", "Create Camera Roll Alert"):
         # A fresh start for each one: after a refusal, SpringBoard may keep a window over the app for a while,
         # and every request is refused meanwhile.
         subprocess.run(["xcrun", "simctl", "terminate", DEVICE, APP], check=False)
