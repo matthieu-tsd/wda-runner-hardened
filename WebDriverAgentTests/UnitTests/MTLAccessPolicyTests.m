@@ -514,11 +514,15 @@ static const int MTLRunnerPID = 500;
 - (void)testTypedText
 {
   NSString *loneSurrogate = [NSString stringWithCharacters:(const unichar[]){0xD83D, 0x61} length:2];
-  for (NSString *text in @[@"hello", @"line\nnext\ttab\b", @"\u00e9t\u00e9 \U0001F600 \U0001F44D\U0001F3FD", @"\U0001F468\u200D\U0001F469\u200D\U0001F467"]) {
-    XCTAssertTrue([MTLAccessPolicy allowsTypingText:text], @"%@", text);
+  NSString *loneLowSurrogate = [NSString stringWithCharacters:(const unichar[]){0x61, 0xDE00} length:2];
+  NSArray<NSString *> *allowed = @[@"hello", @"line\nnext\ttab\b", @"\u00e9t\u00e9 \U0001F600 \U0001F44D\U0001F3FD",
+                                   @"\U0001F468\u200D\U0001F469\u200D\U0001F467"];
+  for (NSUInteger index = 0; index < allowed.count; index++) {
+    XCTAssertTrue([MTLAccessPolicy allowsTypingText:allowed[index]], @"allowed text %lu", (unsigned long)index);
   }
-  for (NSString *text in @[@"", @"a\x01", @"\x1b", @"a\r", @"\uF700", @"\uE000", @"a\x7f", loneSurrogate]) {
-    XCTAssertFalse([MTLAccessPolicy allowsTypingText:text], @"%@", text);
+  NSArray<NSString *> *refused = @[@"", @"a\x01", @"\x1b", @"a\r", @"\uF700", @"\uE000", @"a\x7f", loneSurrogate, loneLowSurrogate];
+  for (NSUInteger index = 0; index < refused.count; index++) {
+    XCTAssertFalse([MTLAccessPolicy allowsTypingText:refused[index]], @"refused text %lu", (unsigned long)index);
   }
 }
 

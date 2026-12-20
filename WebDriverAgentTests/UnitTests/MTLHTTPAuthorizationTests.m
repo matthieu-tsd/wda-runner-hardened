@@ -40,9 +40,9 @@ static atomic_int gAuthorizedHits;
     @"MTL_ALLOWED_BUNDLES": @"com.example.app",
   }];
   self.server.lifetime = [MTLLifetime lifetimeWithEnvironment:@{@"MTL_MAX_SECONDS": @"7200"} startTime:MTLLifetime.now];
-  [self.server get:@"/items/:sessionID/probe" withBlock:^(RouteRequest *request, RouteResponse *response) {
+  [self.server get:@"/items/:item/probe" withBlock:^(RouteRequest *request, RouteResponse *response) {
     atomic_fetch_add(&gAuthorizedHits, 1);
-    [response respondWithString:[@"param-" stringByAppendingString:request.params[@"sessionID"] ?: @"none"]];
+    [response respondWithString:[@"param-" stringByAppendingString:request.params[@"item"] ?: @"none"]];
   }];
   for (NSString *verb in @[@"GET", @"POST"]) {
     [self.server handleMethod:verb withPath:@"/probe" block:^(RouteRequest *request, RouteResponse *response) {
@@ -189,7 +189,7 @@ static atomic_int gAuthorizedHits;
 - (void)testAmbiguousQueriesAreRefused
 {
   NSString *header = [@"Authorization: Bearer " stringByAppendingString:MTLToken];
-  NSArray<NSString *> *refused = @[@"GET /items/abc/probe?sessionID=other HTTP/1.1", @"GET /probe?sessionID=other HTTP/1.1",
+  NSArray<NSString *> *refused = @[@"GET /items/abc/probe?item=other HTTP/1.1", @"GET /probe?sessionID=other HTTP/1.1",
                                    @"GET /probe?a=1&a=2 HTTP/1.1", @"GET /probe?a&a HTTP/1.1"];
   for (NSString *line in refused) {
     int fd = [self connectedSocket];

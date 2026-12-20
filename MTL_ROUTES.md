@@ -193,7 +193,7 @@ the button must still belong to the alert's process. `value`: `null`.
 4. The front process must be an active app of the allow list. SpringBoard (home screen, Control Center, app switcher,
    notifications, system alerts) is always refused. No other app may be active (SpringBoard, the runner and the
    keyboard aside).
-5. The app must be in portrait and fill the screen.
+5. The app must be in portrait and fill the screen. The size of the screen comes from the frame of SpringBoard, not from UIKit: the host app of the runner has no launch screen and UIKit gives it a letterboxed screen. A frame which does not look like a phone screen makes every check fail.
 6. Actions name the `pid` they saw; the points touched are hit-tested again just before the event.
 
 ## Paste and the clipboard

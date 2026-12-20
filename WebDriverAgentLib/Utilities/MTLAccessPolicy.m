@@ -409,8 +409,20 @@ static NSString *MTLNormalized(NSString *label)
 
 + (BOOL)allowsTypingText:(NSString *)text
 {
-  if (0 == text.length || ![text canBeConvertedToEncoding:NSUTF8StringEncoding]) {
+  if (0 == text.length) {
     return NO;
+  }
+  // A lone half of a surrogate pair cannot be typed: check the pairs, without trusting a conversion.
+  for (NSUInteger index = 0; index < text.length; index++) {
+    unichar unit = [text characterAtIndex:index];
+    if (CFStringIsSurrogateHighCharacter(unit)) {
+      if (index + 1 >= text.length || !CFStringIsSurrogateLowCharacter([text characterAtIndex:index + 1])) {
+        return NO;
+      }
+      index++;
+    } else if (CFStringIsSurrogateLowCharacter(unit)) {
+      return NO;
+    }
   }
   // Other control characters and the private use area stand for hardware keys in XCTest.
   NSMutableCharacterSet *refused = NSCharacterSet.controlCharacterSet.mutableCopy;

@@ -207,9 +207,28 @@ static const CGFloat MTLTouchRadius = 6;
   return application;
 }
 
+// The screen in portrait, in points. UIKit is not asked: the host of the runner has no launch screen and
+// gets a letterboxed screen. SpringBoard covers the whole screen; a frame which does not look like a phone gives
+// an empty size, so that every check fails.
 + (CGSize)screenSize
 {
-  return UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
+  static CGSize known = {0, 0};
+  @synchronized (self) {
+    if (known.width > 0) {
+      return known;
+    }
+  }
+  CGRect frame = XCUIApplication.fb_systemApplication.frame;
+  CGFloat width = MIN(frame.size.width, frame.size.height);
+  CGFloat height = MAX(frame.size.width, frame.size.height);
+  if (!isfinite(width) || !isfinite(height) || fabs(frame.origin.x) >= 1 || fabs(frame.origin.y) >= 1
+      || width < 300 || height < 500 || width > 2000 || height > 3000) {
+    return CGSizeZero;
+  }
+  @synchronized (self) {
+    known = CGSizeMake(width, height);
+  }
+  return CGSizeMake(width, height);
 }
 
 #pragma mark - Helpers
@@ -227,9 +246,17 @@ static const CGFloat MTLTouchRadius = 6;
 {
   CGRect frame = application.frame;
   CGSize size = [self screenSize];
-  return UIInterfaceOrientationPortrait == application.interfaceOrientation
+  UIInterfaceOrientation orientation = application.interfaceOrientation;
+  BOOL isPortrait = UIInterfaceOrientationPortrait == orientation && size.width > 0
     && fabs(frame.origin.x) < 1 && fabs(frame.origin.y) < 1
     && fabs(frame.size.width - size.width) < 1 && fabs(frame.size.height - size.height) < 1;
+#if TARGET_OS_SIMULATOR
+  if (!isPortrait) {
+    NSLog(@"Simulator only. Not portrait: orientation %@, frame %@, screen %@",
+          @(orientation), NSStringFromCGRect(frame), NSStringFromCGSize(size));
+  }
+#endif
+  return isPortrait;
 }
 
 + (MTLForegroundObservation *)observationOfActiveApplications
@@ -326,9 +353,9 @@ static const CGFloat MTLTouchRadius = 6;
   for (NSNumber *pid in observation.pointPIDs) {
     missing += 0 == pid.intValue ? 1 : 0;
   }
-  [FBLogger logFmt:@"Simulator only. Refused screen: owners %@, active %@, points without an owner %@ of %@, portrait %@",
-   [MTLAccessPolicy ownersInObservation:observation], observation.activeBundleIDs.allValues, @(missing),
-   @(observation.pointPIDs.count), @(observation.isPortrait)];
+  NSLog(@"Simulator only. Refused screen: owners %@, active %@, points without an owner %@ of %@, portrait %@, screen %@",
+        [MTLAccessPolicy ownersInObservation:observation], observation.activeBundleIDs.allValues, @(missing),
+        @(observation.pointPIDs.count), @(observation.isPortrait), NSStringFromCGSize([self screenSize]));
 #endif
 }
 

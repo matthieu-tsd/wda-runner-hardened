@@ -256,6 +256,9 @@ def routes():
     pid = launched.get("pid")
     check("launch value", set(launched) == {"bundleId", "state", "pid"} and launched.get("bundleId") == APP
           and launched.get("state") == "allowed" and isinstance(pid, int) and pid > 0, launched.get("state"))
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        # The other checks need the application in front.
+        return
     info = expect_value("activeAppInfo", call("GET", base + "/wda/activeAppInfo")) or {}
     check("activeAppInfo value", info.get("state") == "allowed" and info.get("bundleId") == APP and info.get("pid") == pid
           and info.get("owners") == [APP], info.get("owners"))
@@ -456,6 +459,16 @@ def safe(function):
     except OSError:
         failures.append("connection")
         print("FAIL  connection lost", flush=True)
+    except Exception as error:
+        failures.append("script error")
+        print(f"FAIL  script error {type(error).__name__}", flush=True)
+    finally:
+        # The runner must not stay behind a failed check.
+        if MODE == "routes" and not is_closed():
+            try:
+                call("POST", "/wda/shutdown", timeout=10)
+            except OSError:
+                pass
 
 
 if __name__ == "__main__":
