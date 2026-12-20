@@ -183,6 +183,9 @@ def png_rows(data, limit):
 def routes():
     if not check("the server starts", wait_for(is_listening, 300)):
         return
+    # The workflow looks for this process once the runner should be gone: it must be found while it runs.
+    check("the runner process is visible to pgrep", subprocess.run(
+        ["pgrep", "-f", "WebDriverAgentRunner-Runner.app/WebDriverAgentRunner-Runner"], stdout=subprocess.DEVNULL).returncode == 0)
     heartbeat = Heartbeat()
     heartbeat.start()
 
@@ -437,7 +440,7 @@ def routes():
         expect_error("photo prompt: alert not allowed", call("GET", base + "/alert"), 403, "alert not allowed")
         expect_error("photo prompt: no press", call("POST", base + "/alert/press", {"button": "Allow Full Access", "alertId": "0" * 64}),
                      403, "alert not allowed")
-        expect_all_refused("photo prompt", pid)
+        expect_all_refused("photo prompt", pid, REFUSALS + ("alert not allowed",))
 
     # End
     expect_value("DELETE session", call("DELETE", base))

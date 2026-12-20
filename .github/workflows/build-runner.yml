@@ -119,7 +119,11 @@ jobs:
             pid=$!
             SMOKE_MODE=$1 SMOKE_MAX_SECONDS=$2 SMOKE_TOKEN=$token SMOKE_DEVICE=$DEVICE python3 Scripts/ci/smoke.py || result=1
             for _ in $(seq 60); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-            if kill -0 "$pid" 2>/dev/null; then echo "The runner is still running"; kill "$pid"; result=1; fi
+            # The runner itself must be gone. xcodebuild may wait longer when a system prompt stays on screen.
+            if pgrep -f "WebDriverAgentRunner-Runner.app/WebDriverAgentRunner-Runner" > /dev/null; then
+              echo "The runner is still running"; pkill -f "WebDriverAgentRunner-Runner.app/WebDriverAgentRunner-Runner"; result=1
+            fi
+            if kill -0 "$pid" 2>/dev/null; then echo "xcodebuild still waits after the runner exited"; kill "$pid"; wait "$pid" 2>/dev/null || true; fi
             if grep -q "$token" "runner-$1.log"; then echo "The token is in the log of the runner"; result=1; fi
             echo "Processes which logged the token on the simulator:"
             xcrun simctl spawn "$DEVICE" log show --last 20m --style compact --info --debug 2>/dev/null \
