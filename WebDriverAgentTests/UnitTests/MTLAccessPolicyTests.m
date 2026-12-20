@@ -362,25 +362,29 @@ static const int MTLRunnerPID = 500;
 {
   CGSize size = CGSizeMake(393, 852);
   NSArray<NSValue *> *grid = [MTLAccessPolicy gridForScreenSize:size];
-  NSMutableSet<NSNumber *> *rows = [NSMutableSet set];
-  NSMutableSet<NSNumber *> *columns = [NSMutableSet set];
+  XCTAssertGreaterThan(grid.count, 100u);
   for (NSValue *value in grid) {
     CGPoint point = value.CGPointValue;
     XCTAssertTrue(point.x > 0 && point.x < size.width && point.y >= 62 && point.y < size.height, @"%@", value);
-    [rows addObject:@(point.y)];
-    [columns addObject:@(point.x)];
+    // Inside the rounded display, whatever the radius of its corners up to 62 points.
+    CGFloat centerX = MIN(MAX(point.x, (CGFloat)62), size.width - 62);
+    CGFloat centerY = MIN(MAX(point.y, (CGFloat)62), size.height - 62);
+    XCTAssertLessThanOrEqual(hypot(point.x - centerX, point.y - centerY), 56.5, @"%@", value);
   }
-  XCTAssertEqual(grid.count, rows.count * columns.count);
-  for (NSSet<NSNumber *> *values in @[rows, columns]) {
-    NSArray<NSNumber *> *sorted = [values.allObjects sortedArrayUsingSelector:@selector(compare:)];
-    for (NSUInteger index = 1; index < sorted.count; index++) {
-      XCTAssertLessThanOrEqual(sorted[index].doubleValue - sorted[index - 1].doubleValue, 44.0);
+  // Every point below the status bar, corners included, has a sampled point near it.
+  for (CGFloat y = 68; y <= size.height - 6; y += 7) {
+    for (CGFloat x = 6; x <= size.width - 6; x += 7) {
+      CGFloat nearest = INFINITY;
+      for (NSValue *value in grid) {
+        nearest = MIN(nearest, hypot(value.CGPointValue.x - x, value.CGPointValue.y - y));
+      }
+      XCTAssertLessThanOrEqual(nearest, 32.0, @"%@", NSStringFromCGPoint(CGPointMake(x, y)));
     }
   }
-  XCTAssertLessThanOrEqual([[rows.allObjects valueForKeyPath:@"@min.self"] doubleValue], 70.0);
-  XCTAssertGreaterThanOrEqual([[rows.allObjects valueForKeyPath:@"@max.self"] doubleValue], size.height - 10);
-  XCTAssertLessThanOrEqual([[columns.allObjects valueForKeyPath:@"@min.self"] doubleValue], 10.0);
-  XCTAssertGreaterThanOrEqual([[columns.allObjects valueForKeyPath:@"@max.self"] doubleValue], size.width - 10);
+  // The bottom corners of the display have no owner: they are not sampled.
+  for (NSValue *value in grid) {
+    XCTAssertFalse(value.CGPointValue.y > 830 && (value.CGPointValue.x < 15 || value.CGPointValue.x > 378), @"%@", value);
+  }
   XCTAssertEqual([MTLAccessPolicy gridForScreenSize:CGSizeZero].count, 0u);
   XCTAssertEqual([MTLAccessPolicy gridForScreenSize:CGSizeMake(INFINITY, 800)].count, 0u);
 }

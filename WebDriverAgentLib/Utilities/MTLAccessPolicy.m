@@ -29,6 +29,8 @@ static const CGFloat MTLDragBottomMargin = 44;
 static const CGFloat MTLGridMargin = 6;
 static const CGFloat MTLGridStep = 44;
 static const CGFloat MTLPathStep = 20;
+// The corners of the display are rounded: 62 points on the largest models. Nothing is shown outside.
+static const CGFloat MTLCornerRadius = 62;
 
 static BOOL MTLMatches(NSString *value, NSString *pattern)
 {
@@ -49,6 +51,21 @@ static BOOL MTLIsFinitePoint(CGPoint point)
 }
 
 // Values from `start` to `end`, both included, at most `step` apart.
+// A point outside the rounded display has no owner: it is moved inside, along the diagonal of its corner.
+static CGPoint MTLInsideCorners(CGPoint point, CGSize size)
+{
+  CGFloat centerX = MIN(MAX(point.x, MTLCornerRadius), size.width - MTLCornerRadius);
+  CGFloat centerY = MIN(MAX(point.y, MTLCornerRadius), size.height - MTLCornerRadius);
+  CGFloat dx = point.x - centerX;
+  CGFloat dy = point.y - centerY;
+  CGFloat distance = hypot(dx, dy);
+  CGFloat limit = MTLCornerRadius - MTLGridMargin;
+  if (distance <= limit + (CGFloat)0.5) {
+    return point;
+  }
+  return CGPointMake(centerX + dx * limit / distance, centerY + dy * limit / distance);
+}
+
 static NSArray<NSNumber *> *MTLSteps(CGFloat start, CGFloat end, CGFloat step)
 {
   NSUInteger intervals = MAX((NSUInteger)ceil((end - start) / step), (NSUInteger)1);
@@ -275,7 +292,8 @@ static NSArray<NSNumber *> *MTLSteps(CGFloat start, CGFloat end, CGFloat step)
   NSArray<NSNumber *> *columns = MTLSteps(MTLGridMargin, size.width - MTLGridMargin, MTLGridStep);
   for (NSNumber *y in MTLSteps(MTLStatusBarHeight + MTLGridMargin, size.height - MTLGridMargin, MTLGridStep)) {
     for (NSNumber *x in columns) {
-      [result addObject:[NSValue valueWithCGPoint:CGPointMake(x.doubleValue, y.doubleValue)]];
+      CGPoint point = MTLInsideCorners(CGPointMake(x.doubleValue, y.doubleValue), size);
+      [result addObject:[NSValue valueWithCGPoint:point]];
     }
   }
   return result.copy;

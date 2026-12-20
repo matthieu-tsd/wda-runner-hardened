@@ -188,6 +188,8 @@ the button must still belong to the alert's process. `value`: `null`.
 1. The device must be unlocked.
 2. The front point (20 % of the width, below the status bar) and a grid of points across the whole screen (at most
    44 points apart, 6 points from the edges, below the status bar) are hit-tested at once; every answer must arrive.
+   A grid point outside the rounded corners of the display (radius up to 62 points), where nothing is shown and no
+   process answers, is moved inside along the diagonal of its corner.
 3. Every point must belong to the app's process, except points on the keyboard, accepted only when their process is
    positively identified as `com.apple.InputUI`. Any unknown or unidentified process is a refusal.
 4. The front process must be an active app of the allow list. SpringBoard (home screen, Control Center, app switcher,
