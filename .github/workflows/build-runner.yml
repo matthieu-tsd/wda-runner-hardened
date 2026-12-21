@@ -38,6 +38,9 @@ jobs:
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           mkdir -p Resources/WebDriverAgent.bundle
 
+      - name: The runner must not write iOS settings
+        run: sh Scripts/ci/no-device-settings.sh
+
       - name: Unit tests
         run: |
           set -o pipefail

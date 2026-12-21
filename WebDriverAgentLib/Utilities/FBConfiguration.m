@@ -187,38 +187,8 @@ static NSString *const axSettingsClassName = @"AXSettings";
 // Works for Simulator and Real devices
 - (void)configureDefaultKeyboardPreferences
 {
-  void *handle = dlopen(controllerPrefBundlePath, RTLD_LAZY);
-
-  Class controllerClass = NSClassFromString(controllerClassName);
-
-  TIPreferencesController *controller = [controllerClass sharedPreferencesController];
-  // Auto-Correction in Keyboards
-  // 'setAutocorrectionEnabled' Was in TextInput.framework/TIKeyboardState.h over iOS 10.3
-  if ([controller respondsToSelector:@selector(setAutocorrectionEnabled:)]) {
-    // Under iOS 10.2
-    controller.autocorrectionEnabled = NO;
-  } else if ([controller respondsToSelector:@selector(setValue:forPreferenceKey:)]) {
-    // Over iOS 10.3
-    [controller setValue:@NO forPreferenceKey:FBKeyboardAutocorrectionKey];
-  }
-
-  // Predictive in Keyboards
-  if ([controller respondsToSelector:@selector(setPredictionEnabled:)]) {
-    controller.predictionEnabled = NO;
-  } else if ([controller respondsToSelector:@selector(setValue:forPreferenceKey:)]) {
-    [controller setValue:@NO forPreferenceKey:FBKeyboardPredictionKey];
-  }
-
-  // To dismiss keyboard tutorial on iOS 11+ (iPad)
-  if ([controller respondsToSelector:@selector(setValue:forPreferenceKey:)]) {
-    [controller setValue:@YES forPreferenceKey:@"DidShowGestureKeyboardIntroduction"];
-    if (isSDKVersionGreaterThanOrEqualTo(@"13.0")) {
-      [controller setValue:@YES forPreferenceKey:@"DidShowContinuousPathIntroduction"];
-    }
-    [controller synchronizePreferences];
-  }
-
-  dlclose(handle);
+  // Hardened runner: never writes iOS settings (keyboard, accessibility). The upstream code turned off
+  // autocorrection and prediction for the whole phone and never restored them.
 }
 
 - (void)forceSimulatorSoftwareKeyboardPresence
@@ -355,15 +325,9 @@ static NSString *const axSettingsClassName = @"AXSettings";
 
 - (void)setReduceMotionEnabled:(BOOL)isEnabled
 {
-  Class settingsClass = NSClassFromString(axSettingsClassName);
-  AXSettings *settings = (AXSettings *)[settingsClass sharedInstance];
-
-  // Below does not work on real devices because of iOS security model
-  //  (lldb) po settings.reduceMotionEnabled = isEnabled
-  //  2019-08-21 22:58:19.776165+0900 WebDriverAgentRunner-Runner[322:13361] [User Defaults] Couldn't write value for key ReduceMotionEnabled in CFPrefsPlistSource<0x28111a700> (Domain: com.apple.Accessibility, User: kCFPreferencesCurrentUser, ByHost: No, Container: (null), Contents Need Refresh: No): setting preferences outside an application's container requires user-preference-write or file-write-data sandbox access
-  if ([settings respondsToSelector:@selector(setReduceMotionEnabled:)]) {
-    [settings setReduceMotionEnabled:isEnabled];
-  }
+  // Hardened runner: never writes iOS settings (keyboard, accessibility). The upstream code turned off
+  // autocorrection and prediction for the whole phone and never restored them.
+  (void)isEnabled;
 }
 
 - (BOOL)reduceMotionEnabled
@@ -407,29 +371,10 @@ static NSString *const axSettingsClassName = @"AXSettings";
 
 - (void)configureKeyboardsPreference:(BOOL)enable forPreferenceKey:(nonnull NSString *)key
 {
-  void *handle = dlopen(controllerPrefBundlePath, RTLD_LAZY);
-  Class controllerClass = NSClassFromString(controllerClassName);
-
-  TIPreferencesController *controller = [controllerClass sharedPreferencesController];
-
-  if ([key isEqualToString:FBKeyboardAutocorrectionKey]) {
-    // Auto-Correction in Keyboards
-    if ([controller respondsToSelector:@selector(setAutocorrectionEnabled:)]) {
-      controller.autocorrectionEnabled = enable;
-    } else {
-      [controller setValue:@(enable) forPreferenceKey:FBKeyboardAutocorrectionKey];
-    }
-  } else if ([key isEqualToString:FBKeyboardPredictionKey]) {
-    // Predictive in Keyboards
-    if ([controller respondsToSelector:@selector(setPredictionEnabled:)]) {
-      controller.predictionEnabled = enable;
-    } else {
-      [controller setValue:@(enable) forPreferenceKey:FBKeyboardPredictionKey];
-    }
-  }
-
-  [controller synchronizePreferences];
-  dlclose(handle);
+  // Hardened runner: never writes iOS settings (keyboard, accessibility). The upstream code turned off
+  // autocorrection and prediction for the whole phone and never restored them.
+  (void)enable;
+  (void)key;
 }
 
 + (NSString*)valueFromArguments: (NSArray<NSString *> *)arguments forKey: (NSString*)key

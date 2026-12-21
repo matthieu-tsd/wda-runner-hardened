@@ -222,3 +222,10 @@ press if iOS shows the menu without a label. Do not keep secrets in the clipboar
 - XCTest has no per-app sandbox. These checks are in the runner's code: they guard against mistakes and against
   anyone without the token, not against a modified runner or someone with a terminal on the PC.
 - Tested on the iOS simulator in CI only. Behaviour on a real device is not proven.
+
+## Settings of the phone
+
+The runner never writes iOS settings. Upstream WebDriverAgent turned off keyboard autocorrection and prediction for the whole
+phone at start and never restored them; that call and the setters behind it are now no-ops, and `Scripts/ci/no-device-settings.sh`
+fails the build if a write comes back. Running a UI test still needs the iOS developer setting "Enable UI Automation", which the
+person turns on once on the phone.

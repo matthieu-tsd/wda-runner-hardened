@@ -21,7 +21,7 @@
 + (void)setUp
 {
   [FBConfiguration.sharedInstance disableRemoteQueryEvaluation];
-  [FBConfiguration.sharedInstance configureDefaultKeyboardPreferences];
+  // Hardened runner: the keyboard preferences of the phone are left alone (no configureDefaultKeyboardPreferences).
   [FBConfiguration.sharedInstance disableApplicationUIInterruptionsHandling];
   [FBConfiguration.sharedInstance disableScreenRecordings];
   [FBConfiguration.sharedInstance disableScreenshots];
